@@ -157,7 +157,7 @@
       "id": "connection-string-password",
       "name": "Connection string",
       "description": "Password inside a connection string or URL",
-      "regex": "\\b[a-zA-Z][a-zA-Z0-9+.-]{1,20}://[^\\s:/@]{1,64}:([^\\s:/@]{6,128})@[^\\s/]",
+      "regex": "\\b[a-zA-Z][a-zA-Z0-9+.-]{1,20}://[^\\s:/@]{0,64}:([^\\s:/@]{6,128})@[^\\s/]",
       "secretGroup": 1,
       "keywords": [
         "://"
@@ -171,7 +171,10 @@
           "target": "secret",
           "regexes": [
             "(?i)^(?:password|passwd|pass|changeme|secret|example)$",
-            "^[$<{%]"
+            "^\\$\\{?[A-Za-z_]\\w*\\}?$",
+            "^<[^>]*>$",
+            "^\\{\\{?[^}]*\\}\\}?$",
+            "^%[A-Za-z_]\\w*%$"
           ],
           "stopwords": []
         }
@@ -181,7 +184,7 @@
       "id": "authorization-header",
       "name": "Authorization header",
       "description": "Bearer, Basic, or token credential in an Authorization header",
-      "regex": "(?i)\\bauthorization[\"']?[ \\t]*[:=][ \\t]*[\"']?(?:bearer|basic|token)[ \\t]+([A-Za-z0-9+/_.~=-]{16,})",
+      "regex": "(?i)\\bauthorization[\"'\\]]{0,2}[ \\t]*[:=,][ \\t]*[\"']?(?:bearer|basic|token)[ \\t]+([A-Za-z0-9+/_.~=-]{16,})",
       "secretGroup": 1,
       "keywords": [
         "authorization"
@@ -189,13 +192,25 @@
       "entropy": 3.0,
       "category": "session-token",
       "severity": "HIGH",
-      "source": "tinted"
+      "source": "tinted",
+      "allowlists": [
+        {
+          "target": "secret",
+          "regexes": [
+            "(?i)^your[-_]",
+            "(?i)[-_]here$",
+            "^[A-Z]+(?:_[A-Z]+)+$",
+            "(?i)placeholder"
+          ],
+          "stopwords": []
+        }
+      ]
     },
     {
       "id": "generic-api-key",
       "name": "Possible secret",
       "description": "Password, secret, token, or API key in an assignment",
-      "regex": "(?i)(?:password|passwd|pwd|secret|token|api[_-]?key)(?:(?:[_-]|key|value|access|hash)[A-Za-z0-9_-]{0,20})?\\\\?[\"']?[ \\t]*(?::=|=>|=|:)[ \\t]*(?:\"([^\"$<{\\[\\n][^\"\\n]{7,})\"|'([^'$<{\\[\\n][^'\\n]{7,})'|\\\\\"([^\"\\\\$<{\\[\\n][^\"\\\\\\n]{7,})\\\\\"|([^\"'\\s()<>{}\\[\\]$,;.:/][^\"'\\s()<>{}\\[\\]$,;.:&]{7,})(?:[\\s,;)\"'\\]}>&]|$))",
+      "regex": "(?i)[\\w.-]{0,50}?(?:password|passwd|pwd|secret|token|api[_ -]?key|auth[_-]?key|access[_-]?key|client[_-]?key|private[_-]?key)(?:(?:[_ -]|key|value|access|hash)[A-Za-z0-9_-]{0,20})?\\\\?[\"']?[ \\t]*(?::=|=>|=|:)[ \\t]*(?:\"([^\"$<{\\[\\n][^\"\\n]{7,})\"|'([^'$<{\\[\\n][^'\\n]{7,})'|\\\\\"([^\"\\\\$<{\\[\\n][^\"\\\\\\n]{7,})\\\\\"|([^\"'\\s()<>{}\\[\\]$,;.:/][^\"'\\s()<>{}\\[\\]$,;.:&]{7,})(?:[\\s,;)\"'\\]}>&]|$))",
       "secretGroup": 0,
       "keywords": [
         "password",
@@ -205,7 +220,20 @@
         "token",
         "api_key",
         "api-key",
-        "apikey"
+        "apikey",
+        "api key",
+        "auth_key",
+        "auth-key",
+        "authkey",
+        "access_key",
+        "access-key",
+        "accesskey",
+        "client_key",
+        "client-key",
+        "clientkey",
+        "private_key",
+        "private-key",
+        "privatekey"
       ],
       "entropy": 3.2,
       "category": "generic",
@@ -234,15 +262,10 @@
         {
           "target": "secret",
           "regexes": [
-            "^[a-zA-Z_.-]+$"
+            "^[a-zA-Z_.-]+$",
+            "(?i)^(?:your[_-]|example|changeme|placeholder|xxxx)"
           ],
-          "stopwords": [
-            "your_",
-            "changeme",
-            "example",
-            "placeholder",
-            "xxxx"
-          ]
+          "stopwords": []
         }
       ]
     },
