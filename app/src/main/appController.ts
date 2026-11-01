@@ -79,7 +79,11 @@ export class AppController {
         this.deps.playEdge(command);
       }
     }
-    if (event.type === 'audit' && this.state.pulse !== previous.pulse && this.state.pulse) {
+    if (
+      (event.type === 'audit' || event.type === 'clipboard-findings') &&
+      this.state.pulse !== previous.pulse &&
+      this.state.pulse
+    ) {
       const level = this.state.pulse.level === 'warn' ? 'warn' : 'finding';
       const command = edgeForFinding(after, level, this.settings.edgeGlow);
       if (command) {
@@ -211,15 +215,17 @@ export class AppController {
     return this.state.core.up && this.state.mode === 'ON';
   }
 
-  /** The sensor's news, turned into state. Findings arrive here and rows from the event stream. */
+  /** The sensor's news, turned into state. */
   readonly sensorEvents: SensorEvents = {
-    onFindings: (findings) => this.dispatch({ type: 'clipboard-findings', findings }),
+    onFindings: (findings) =>
+      this.dispatch({ type: 'clipboard-findings', findings, at: this.deps.now() }),
     onSettled: () => this.dispatch({ type: 'clipboard-settled' }),
-    onCleaned: (findings, auto) =>
-      this.dispatch({ type: 'clipboard-cleaned', findings, auto, at: this.deps.now() }),
+    onCleaned: (findings, auto, remaining) =>
+      this.dispatch({ type: 'clipboard-cleaned', findings, remaining, auto, at: this.deps.now() }),
     onUndone: (findings) => this.dispatch({ type: 'clipboard-undone', findings }),
     onUndoExpired: () => this.dispatch({ type: 'undo-expired' }),
     onCheckFailed: (reason) => this.dispatch({ type: 'core-lost', reason }),
+    onReadFailing: (failing) => this.dispatch({ type: 'clipboard-failing', failing }),
   };
 
   setAutoClean(autoClean: boolean): void {

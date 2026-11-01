@@ -1,6 +1,14 @@
 import { assertNever } from '../shared/assertNever';
 import { localDay } from '../shared/day';
-import type { ErrorReason, FeedRow, Pulse, RowAction, Snapshot, Toast } from '../shared/ipc';
+import type {
+  ErrorReason,
+  FeedRow,
+  Pulse,
+  RowAction,
+  RowStatus,
+  Snapshot,
+  Toast,
+} from '../shared/ipc';
 import type { Mode } from './settings';
 
 // One state in main, changed only by transition(). Windows and the tray render what it produces.
@@ -21,6 +29,11 @@ export interface ClipboardFinding {
   fingerprint: string;
 }
 
+/** One finding as it first shows up, with what the policy says about it. */
+export interface NewClipboardFinding extends ClipboardFinding {
+  action: RowAction;
+}
+
 export interface AuditEvent {
   id: number;
   timestamp: string;
@@ -35,6 +48,8 @@ interface Row extends Omit<
 > {
   fingerprint: string;
   ruleId: string;
+  /** Set when a newer row takes over this secret, so this one keeps what happened back then. */
+  finalStatus: RowStatus | null;
 }
 
 export interface AppState {
@@ -61,6 +76,9 @@ export interface AppState {
   /** What Undo would bring back, while it still can. */
   undoable: ClipboardFinding[];
   toast: Toast | null;
+  toastCount: number;
+  /** True while the clipboard cannot be read, when "Protected" would not be true. */
+  clipboardFailing: boolean;
 }
 
 export type AppEvent =
@@ -68,9 +86,16 @@ export type AppEvent =
   | { type: 'core-lost'; reason: ErrorReason }
   | { type: 'mode-changed'; mode: Mode; at: number }
   | { type: 'policy'; policyId: string; ruleCount: number; maxInputBytes: number }
-  | { type: 'clipboard-findings'; findings: ClipboardFinding[] }
+  | { type: 'clipboard-findings'; findings: NewClipboardFinding[]; at: number }
+  | { type: 'clipboard-failing'; failing: boolean }
   | { type: 'clipboard-settled' }
-  | { type: 'clipboard-cleaned'; findings: ClipboardFinding[]; auto: boolean; at: number }
+  | {
+      type: 'clipboard-cleaned';
+      findings: ClipboardFinding[];
+      remaining: ClipboardFinding[];
+      auto: boolean;
+      at: number;
+    }
   | { type: 'clipboard-undone'; findings: ClipboardFinding[] }
   | { type: 'undo-expired' }
   | { type: 'rules'; names: Record<string, string> }
@@ -98,6 +123,8 @@ export function initialState(mode: Mode, at: number): AppState {
     cleaned: {},
     undoable: [],
     toast: null,
+    toastCount: 0,
+    clipboardFailing: false,
   };
 }
 
@@ -105,18 +132,23 @@ function nextPulse(state: AppState, level: Pulse['level']): Pulse {
   return { seq: (state.pulse?.seq ?? 0) + 1, level };
 }
 
-function applyAudit(state: AppState, event: AuditEvent, at: number): AppState {
-  // ALLOW is the policy saying this needs no attention, so it stays out of the feed and the count.
-  const findings = event.findings.filter((finding) => finding.action !== 'ALLOW');
-  if (findings.length === 0) {
-    return state;
-  }
+function statusOf(state: AppState, fingerprint: string): RowStatus {
+  const cleaned = state.cleaned[fingerprint];
+  return cleaned === 'auto' ? 'autoCleaned' : cleaned === 'manual' ? 'cleaned' : 'found';
+}
+
+/** Adds findings to the feed: into a recent row of the same secret, else as a new row. */
+function addRows(
+  state: AppState,
+  findings: { ruleId: string; fingerprint: string; action: RowAction }[],
+  source: string,
+  at: number,
+): AppState {
   let rows = state.rows;
   let nextRowId = state.nextRowId;
   let warnings = 0;
   for (const finding of findings) {
-    const action = finding.action as RowAction;
-    if (action === 'WARN') {
+    if (finding.action === 'WARN') {
       warnings += 1;
     }
     const existing = rows.find(
@@ -126,17 +158,24 @@ function applyAudit(state: AppState, event: AuditEvent, at: number): AppState {
       const grouped: Row = { ...existing, count: existing.count + 1, at };
       rows = [grouped, ...rows.filter((row) => row !== existing)];
     } else {
+      const status = statusOf(state, finding.fingerprint);
+      const older = rows.map((row) =>
+        row.fingerprint === finding.fingerprint && row.finalStatus === null
+          ? { ...row, finalStatus: status }
+          : row,
+      );
       const row: Row = {
         id: `row-${nextRowId}`,
         fingerprint: finding.fingerprint,
         ruleId: finding.ruleId,
         count: 1,
-        action,
-        source: event.source.toLowerCase(),
+        action: finding.action,
+        source,
         at,
+        finalStatus: null,
       };
       nextRowId += 1;
-      rows = [row, ...rows];
+      rows = [row, ...older];
     }
   }
   const today = freshToday(state, at);
@@ -149,31 +188,64 @@ function applyAudit(state: AppState, event: AuditEvent, at: number): AppState {
   };
 }
 
+function applyAudit(state: AppState, event: AuditEvent, at: number): AppState {
+  // The sensor reports what it checked itself, and adds those rows. Counting the event as well would
+  // show each secret twice. ALLOW is the policy saying this needs no attention.
+  const findings = event.findings.filter(
+    (finding): finding is AuditFinding & { action: RowAction } => finding.action !== 'ALLOW',
+  );
+  if (event.source === 'CLIPBOARD' || findings.length === 0) {
+    return state;
+  }
+  return addRows(state, findings, event.source.toLowerCase(), at);
+}
+
 function freshToday(state: AppState, at: number): AppState['today'] {
   const day = localDay(at);
   return day === state.today.day ? state.today : { day, hidden: 0, warnings: 0 };
 }
 
-function makeToast(
-  state: AppState,
-  kind: Toast['kind'],
-  findings: ClipboardFinding[],
-): Toast | null {
+function withToast(state: AppState, kind: Toast['kind'], findings: ClipboardFinding[]): AppState {
   const first = findings[0];
   if (!first) {
-    return null;
+    return { ...state, toast: null };
   }
+  const seq = state.toastCount + 1;
   return {
-    seq: (state.toast?.seq ?? 0) + 1,
-    kind,
-    ruleName: state.ruleNames[first.ruleId] ?? first.ruleId,
-    count: findings.length,
+    ...state,
+    toastCount: seq,
+    toast: {
+      seq,
+      kind,
+      ruleName: state.ruleNames[first.ruleId] ?? first.ruleId,
+      count: findings.length,
+    },
   };
+}
+
+function applyFindings(state: AppState, findings: NewClipboardFinding[], at: number): AppState {
+  const withRows = addRows(state, findings, 'clipboard', at);
+  // A secret copied again is back in the clipboard, whatever happened to it before.
+  const cleaned = { ...withRows.cleaned };
+  for (const finding of findings) {
+    delete cleaned[finding.fingerprint];
+  }
+  return withToast(
+    {
+      ...withRows,
+      pending: findings.map(({ ruleId, fingerprint }) => ({ ruleId, fingerprint })),
+      cleaned,
+      undoable: [],
+    },
+    'found',
+    findings,
+  );
 }
 
 function applyCleaned(
   state: AppState,
   findings: ClipboardFinding[],
+  remaining: ClipboardFinding[],
   auto: boolean,
   at: number,
 ): AppState {
@@ -182,31 +254,38 @@ function applyCleaned(
   for (const finding of findings) {
     cleaned[finding.fingerprint] = auto ? 'auto' : 'manual';
   }
-  return {
-    ...state,
-    pending: [],
-    cleaned,
-    undoable: findings,
-    hidden: state.hidden + findings.length,
-    today: { ...today, hidden: today.hidden + findings.length },
-    toast: makeToast(state, 'hidden', findings),
-  };
+  return withToast(
+    {
+      ...state,
+      pending: remaining,
+      cleaned,
+      undoable: findings,
+      hidden: state.hidden + findings.length,
+      today: { ...today, hidden: today.hidden + findings.length },
+    },
+    'hidden',
+    findings,
+  );
 }
 
 function applyUndone(state: AppState, findings: ClipboardFinding[]): AppState {
   const cleaned = { ...state.cleaned };
-  for (const finding of findings) {
+  for (const finding of state.undoable) {
     delete cleaned[finding.fingerprint];
   }
-  return {
-    ...state,
-    pending: findings,
-    cleaned,
-    undoable: [],
-    hidden: Math.max(0, state.hidden - findings.length),
-    today: { ...state.today, hidden: Math.max(0, state.today.hidden - findings.length) },
-    toast: makeToast(state, 'found', findings),
-  };
+  const count = state.undoable.length;
+  return withToast(
+    {
+      ...state,
+      pending: findings,
+      cleaned,
+      undoable: [],
+      hidden: Math.max(0, state.hidden - count),
+      today: { ...state.today, hidden: Math.max(0, state.today.hidden - count) },
+    },
+    'found',
+    findings,
+  );
 }
 
 export function transition(state: AppState, event: AppEvent): AppState {
@@ -226,26 +305,16 @@ export function transition(state: AppState, event: AppEvent): AppState {
         ruleCount: event.ruleCount,
         maxInputBytes: event.maxInputBytes,
       };
-    case 'clipboard-findings': {
-      // A secret copied again is back in the clipboard, whatever happened to it before.
-      const cleaned = { ...state.cleaned };
-      for (const finding of event.findings) {
-        delete cleaned[finding.fingerprint];
-      }
-      return {
-        ...state,
-        pending: event.findings,
-        cleaned,
-        undoable: [],
-        toast: makeToast(state, 'found', event.findings),
-      };
-    }
+    case 'clipboard-findings':
+      return applyFindings(state, event.findings, event.at);
+    case 'clipboard-failing':
+      return { ...state, clipboardFailing: event.failing };
     case 'clipboard-settled':
       return state.pending.length === 0 && state.toast?.kind !== 'found'
         ? state
         : { ...state, pending: [], toast: state.toast?.kind === 'found' ? null : state.toast };
     case 'clipboard-cleaned':
-      return applyCleaned(state, event.findings, event.auto, event.at);
+      return applyCleaned(state, event.findings, event.remaining, event.auto, event.at);
     case 'clipboard-undone':
       return applyUndone(state, event.findings);
     case 'undo-expired':
@@ -268,15 +337,18 @@ export function toSnapshot(state: AppState, hotkeyHint: string): Snapshot {
   return {
     protection: !state.core.up
       ? { kind: 'error', reason: state.core.reason }
-      : state.mode === 'ON'
-        ? { kind: 'on' }
-        : { kind: 'off', pausedSince: state.pausedSince },
+      : state.mode === 'OFF'
+        ? { kind: 'off', pausedSince: state.pausedSince }
+        : state.clipboardFailing
+          ? { kind: 'error', reason: 'clipboard' }
+          : { kind: 'on' },
     hidden: state.hidden,
     hotkeyHint,
     policyId: state.policyId,
     ruleCount: state.ruleCount,
     feed: state.rows.map((row) => {
-      const cleaned = state.cleaned[row.fingerprint];
+      const status = row.finalStatus ?? statusOf(state, row.fingerprint);
+      const current = row.finalStatus === null;
       return {
         id: row.id,
         // Looked up here, so a row added before the name table arrived still gets its name.
@@ -285,10 +357,12 @@ export function toSnapshot(state: AppState, hotkeyHint: string): Snapshot {
         action: row.action,
         source: row.source,
         at: row.at,
-        status: cleaned === 'auto' ? 'autoCleaned' : cleaned === 'manual' ? 'cleaned' : 'found',
-        placeholder: cleaned ? placeholderFor(row.ruleId, row.fingerprint) : null,
-        canClean: state.pending.some((finding) => finding.fingerprint === row.fingerprint),
-        canUndo: state.undoable.some((finding) => finding.fingerprint === row.fingerprint),
+        status,
+        placeholder: status === 'found' ? null : placeholderFor(row.ruleId, row.fingerprint),
+        canClean:
+          current && state.pending.some((finding) => finding.fingerprint === row.fingerprint),
+        canUndo:
+          current && state.undoable.some((finding) => finding.fingerprint === row.fingerprint),
       };
     }),
     today: { day: state.today.day, hidden: state.today.hidden, warnings: state.today.warnings },

@@ -32,6 +32,12 @@ export function formatAge(ms: number): string {
   return t('time.days', { n: Math.floor(ms / DAY) });
 }
 
+const ERROR_COPY = {
+  offline: 'error.offline',
+  timeout: 'error.timeout',
+  clipboard: 'error.clipboard',
+} as const;
+
 export interface PillView {
   state: Snapshot['protection']['kind'];
   label: string;
@@ -67,7 +73,7 @@ export function pillView(snapshot: Snapshot, now: number): PillView {
       return {
         state: 'error',
         label: t('state.error'),
-        meta: t(protection.reason === 'timeout' ? 'error.timeout' : 'error.offline'),
+        meta: t(ERROR_COPY[protection.reason]),
         hint: '',
         showRetry: true,
         toggleLabel: t('action.pause'),

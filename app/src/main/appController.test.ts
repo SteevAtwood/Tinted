@@ -15,7 +15,7 @@ const health = (mode: 'ON' | 'OFF'): Health => ({ mode, version: '1' });
 const EVENT: AuditEvent = {
   id: 1,
   timestamp: '2026-11-01T12:00:00Z',
-  source: 'CLIPBOARD',
+  source: 'CLI',
   action: 'REDACT',
   findings: [{ ruleId: 'aws-access-key-id', fingerprint: 'fp', action: 'REDACT' }],
 };
@@ -281,6 +281,7 @@ describe('core info retry', () => {
 
 describe('clipboard sensor', () => {
   const FINDING = { ruleId: 'aws-access-key-id', fingerprint: 'fp' };
+  const NEW_FINDING = { ...FINDING, action: 'REDACT' } as const;
 
   it('is active only while protected with the core up', async () => {
     const t = setup();
@@ -313,17 +314,41 @@ describe('clipboard sensor', () => {
     const t = setup();
     t.controller.onCoreUp(t.client);
 
-    t.controller.sensorEvents.onFindings([FINDING]);
+    t.controller.sensorEvents.onFindings([NEW_FINDING]);
     expect(t.last()?.hidden).toBe(0);
     expect(t.last()?.toast).toMatchObject({ kind: 'found', count: 1 });
 
-    t.controller.sensorEvents.onCleaned([FINDING], false);
+    t.controller.sensorEvents.onCleaned([FINDING], false, []);
     expect(t.last()?.hidden).toBe(1);
     expect(t.last()?.toast?.kind).toBe('hidden');
 
     t.controller.sensorEvents.onUndone([FINDING]);
     expect(t.last()?.hidden).toBe(0);
     expect(t.last()?.toast?.kind).toBe('found');
+    t.controller.dispose();
+  });
+
+  it('flashes the edges for a finding in the clipboard', () => {
+    const t = setup();
+    t.controller.onCoreUp(t.client);
+
+    t.controller.sensorEvents.onFindings([NEW_FINDING]);
+
+    expect(t.edges[t.edges.length - 1]?.effect).toBe('flash');
+    t.controller.dispose();
+  });
+
+  it('shows ERROR while the clipboard cannot be read, even with a healthy core', () => {
+    const t = setup();
+    t.controller.onCoreUp(t.client);
+
+    t.controller.sensorEvents.onReadFailing(true);
+    t.controller.onCoreHealthy(t.client, health('ON'));
+    expect(t.last()?.protection).toEqual({ kind: 'error', reason: 'clipboard' });
+    expect(t.edges[t.edges.length - 1]?.state).toBe('error');
+
+    t.controller.sensorEvents.onReadFailing(false);
+    expect(t.last()?.protection.kind).toBe('on');
     t.controller.dispose();
   });
 

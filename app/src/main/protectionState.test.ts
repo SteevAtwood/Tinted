@@ -5,6 +5,7 @@ import {
   transition,
   type AppState,
   type AuditEvent,
+  type NewClipboardFinding,
 } from './protectionState';
 
 const T0 = new Date(2026, 10, 1, 12, 0, 0).getTime();
@@ -20,7 +21,7 @@ function audit(
   return {
     id: 1,
     timestamp: '2026-11-01T12:00:00Z',
-    source: 'CLIPBOARD',
+    source: 'CLI',
     action,
     findings: fingerprints.map((fingerprint) => ({ ruleId, fingerprint, action })),
   };
@@ -77,7 +78,7 @@ describe('feed', () => {
         ruleName: 'AWS key',
         count: 1,
         action: 'REDACT',
-        source: 'clipboard',
+        source: 'cli',
         at: T0,
         status: 'found',
         placeholder: null,
@@ -166,33 +167,49 @@ describe('feed', () => {
 
 describe('clipboard', () => {
   const FINDING = { ruleId: 'aws-access-key-id', fingerprint: 'abcdef0123456789' };
-  const withRow = () =>
-    transition(up(), {
-      type: 'audit',
-      event: audit('REDACT', [FINDING.fingerprint]),
+  const NEW: NewClipboardFinding = { ...FINDING, action: 'REDACT' };
+  const WARNED: NewClipboardFinding = {
+    ruleId: 'generic-api-key',
+    fingerprint: '0011223344556677',
+    action: 'WARN',
+  };
+  const found = (state = up(), findings: NewClipboardFinding[] = [NEW], at = T0) =>
+    transition(state, { type: 'clipboard-findings', findings, at });
+  const cleaned = (state = found(), auto = false) =>
+    transition(state, {
+      type: 'clipboard-cleaned',
+      findings: [FINDING],
+      remaining: [],
+      auto,
       at: T0,
     });
-  const found = (state = withRow()) =>
-    transition(state, { type: 'clipboard-findings', findings: [FINDING] });
-  const cleaned = (state = found(), auto = false) =>
-    transition(state, { type: 'clipboard-cleaned', findings: [FINDING], auto, at: T0 });
 
-  it('offers Clean on the row of a secret in the clipboard, with a toast', () => {
+  it('adds a row of its own, offers Clean, and shows a toast', () => {
     const snapshot = view(found());
 
-    expect(snapshot.feed[0]).toMatchObject({ canClean: true, canUndo: false, status: 'found' });
+    expect(snapshot.feed).toHaveLength(1);
+    expect(snapshot.feed[0]).toMatchObject({
+      source: 'clipboard',
+      action: 'REDACT',
+      canClean: true,
+      canUndo: false,
+      status: 'found',
+    });
     expect(snapshot.toast).toMatchObject({ kind: 'found', count: 1 });
+    expect(snapshot.pulse?.level).toBe('finding');
+    expect(snapshot.hidden).toBe(0);
   });
 
-  it('marks the row whichever arrives first, the event or the finding', () => {
-    const findingFirst = transition(up(), { type: 'clipboard-findings', findings: [FINDING] });
-    const state = transition(findingFirst, {
+  it('does not count the event for the same clipboard check a second time', () => {
+    const state = found();
+
+    const next = transition(state, {
       type: 'audit',
-      event: audit('REDACT', [FINDING.fingerprint]),
+      event: { id: 1, timestamp: 't', source: 'CLIPBOARD', action: 'REDACT', findings: [NEW] },
       at: T0,
     });
 
-    expect(view(state).feed[0]?.canClean).toBe(true);
+    expect(next).toBe(state);
   });
 
   it('stops offering Clean once the clipboard moved on, and drops the toast', () => {
@@ -220,16 +237,39 @@ describe('clipboard', () => {
     expect(view(cleaned(found(), true)).feed[0]?.status).toBe('autoCleaned');
   });
 
-  it('after undo: back to found, uncounted, and Clean again', () => {
-    const snapshot = view(transition(cleaned(), { type: 'clipboard-undone', findings: [FINDING] }));
+  it('never calls a warning hidden when auto-clean leaves it in the clipboard', () => {
+    const state = transition(found(up(), [NEW, WARNED]), {
+      type: 'clipboard-cleaned',
+      findings: [FINDING],
+      remaining: [{ ruleId: WARNED.ruleId, fingerprint: WARNED.fingerprint }],
+      auto: true,
+      at: T0,
+    });
+
+    const snapshot = view(state);
+    expect(snapshot.hidden).toBe(1);
+    const warned = snapshot.feed.find((row) => row.action === 'WARN');
+    expect(warned).toMatchObject({ status: 'found', canClean: true, canUndo: false });
+    const key = snapshot.feed.find((row) => row.action === 'REDACT');
+    expect(key).toMatchObject({ status: 'autoCleaned', canUndo: true });
+  });
+
+  it('after undo: back to found, uncounted by what was cleaned, and Clean again', () => {
+    const remaining = [{ ruleId: WARNED.ruleId, fingerprint: WARNED.fingerprint }];
+    const state = transition(found(up(), [NEW, WARNED]), {
+      type: 'clipboard-cleaned',
+      findings: [FINDING],
+      remaining,
+      auto: true,
+      at: T0,
+    });
+
+    const snapshot = view(
+      transition(state, { type: 'clipboard-undone', findings: [FINDING, ...remaining] }),
+    );
 
     expect(snapshot.hidden).toBe(0);
-    expect(snapshot.feed[0]).toMatchObject({
-      status: 'found',
-      placeholder: null,
-      canClean: true,
-      canUndo: false,
-    });
+    expect(snapshot.feed.every((row) => row.canClean && row.status === 'found')).toBe(true);
   });
 
   it('stops offering Undo when the window ends, and keeps the count', () => {
@@ -244,28 +284,61 @@ describe('clipboard', () => {
     const snapshot = view(found(cleaned()));
 
     expect(snapshot.feed[0]).toMatchObject({ status: 'found', canClean: true, canUndo: false });
+    expect(snapshot.feed[0]?.count).toBe(2);
+  });
+
+  it('keeps toast numbers rising, so a later toast is never taken for a dismissed one', () => {
+    const first = found();
+    const settled = transition(first, { type: 'clipboard-settled' });
+    const second = found(settled);
+
+    expect(settled.toast).toBeNull();
+    expect(second.toast?.seq).toBeGreaterThan(first.toast?.seq ?? 0);
+  });
+
+  it('leaves what happened on an old row alone when the same secret comes back later', () => {
+    const later = T0 + 120_000;
+    const state = found(cleaned(), [NEW], later);
+
+    const [newest, older] = view(state).feed;
+    expect(newest).toMatchObject({ status: 'found', canClean: true });
+    expect(older).toMatchObject({ status: 'cleaned', canClean: false, canUndo: false });
+    expect(older?.placeholder).toContain('[[TINT:');
+  });
+
+  it('does not mark an old kept row as cleaned when the secret is cleaned later', () => {
+    const later = T0 + 120_000;
+    const kept = transition(found(), { type: 'clipboard-settled' });
+    const state = transition(found(kept, [NEW], later), {
+      type: 'clipboard-cleaned',
+      findings: [FINDING],
+      remaining: [],
+      auto: false,
+      at: later,
+    });
+
+    const [newest, older] = view(state).feed;
+    expect(newest?.status).toBe('cleaned');
+    expect(older?.status).toBe('found');
   });
 
   it('names how many secrets a toast is about', () => {
     const named = transition(up(), { type: 'rules', names: { r: 'Short name' } });
 
-    const state = transition(named, {
-      type: 'clipboard-findings',
-      findings: [
-        { ruleId: 'r', fingerprint: 'a' },
-        { ruleId: 'r', fingerprint: 'b' },
-      ],
-    });
+    const state = found(named, [
+      { ruleId: 'r', fingerprint: 'a', action: 'REDACT' },
+      { ruleId: 'r', fingerprint: 'b', action: 'REDACT' },
+    ]);
 
     expect(view(state).toast).toMatchObject({ ruleName: 'Short name', count: 2 });
   });
 
   it('starts the totals of a new day at zero but keeps the session count', () => {
     const nextDay = new Date(2026, 10, 2, 9, 0, 0).getTime();
-    let state = cleaned();
-    state = transition(state, {
+    const state = transition(cleaned(), {
       type: 'clipboard-cleaned',
       findings: [{ ...FINDING, fingerprint: 'other' }],
+      remaining: [],
       auto: false,
       at: nextDay,
     });

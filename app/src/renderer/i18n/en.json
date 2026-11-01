@@ -6,6 +6,7 @@
   "meta.paused": "{duration}",
   "error.offline": "core offline",
   "error.timeout": "core not responding",
+  "error.clipboard": "cannot read clipboard",
   "action.retry": "Retry",
   "action.clean": "Clean clipboard",
   "action.cleanShort": "Clean",

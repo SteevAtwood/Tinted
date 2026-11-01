@@ -75,6 +75,9 @@ describe('pill words', () => {
     expect(offline).toMatchObject({ label: 'Not protected', meta: 'core offline', hint: '' });
     expect(offline.showRetry).toBe(true);
     expect(timeout.meta).toBe('core not responding');
+    expect(
+      pillView({ ...SNAPSHOT, protection: { kind: 'error', reason: 'clipboard' } }, NOW).meta,
+    ).toBe('cannot read clipboard');
   });
 });
 
