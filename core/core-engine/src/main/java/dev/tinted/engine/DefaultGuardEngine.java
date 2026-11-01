@@ -48,10 +48,13 @@ public final class DefaultGuardEngine implements GuardEngine {
     checkSize(text);
 
     List<Scored> scored = new ArrayList<>();
+    int allowlisted = 0;
     for (Finding finding : pipeline.scan(text)) {
       ScanInterruptedException.throwIfInterrupted();
       String secret = text.substring(finding.start(), finding.end());
-      if (!policy.allowlisted(finding, secret)) {
+      if (policy.allowlisted(finding, secret)) {
+        allowlisted++;
+      } else {
         scored.add(new Scored(finding, policy.actionFor(finding)));
       }
     }
@@ -74,7 +77,8 @@ public final class DefaultGuardEngine implements GuardEngine {
         resolved.stream().map(Scored::finding).toList(),
         redacted,
         policy.id(),
-        System.nanoTime() - started);
+        System.nanoTime() - started,
+        allowlisted);
   }
 
   private void checkSize(String text) {

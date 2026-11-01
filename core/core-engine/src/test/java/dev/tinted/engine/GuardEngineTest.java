@@ -62,6 +62,32 @@ class GuardEngineTest {
   }
 
   @Test
+  void allowlistedFindingsAreCountedButNotReported() {
+    GuardEngine engine =
+        engine(
+            policy(
+                """
+                [{"match":{"severity":["CRITICAL","HIGH"]},"action":"REDACT"}]
+                """,
+                """
+                {"regexes":["^AKIA"]}
+                """,
+                "ALLOW",
+                4096));
+
+    Decision decision = check(engine, "first " + AWS_KEY + " second " + AWS_KEY);
+
+    assertThat(decision.findings()).isEmpty();
+    assertThat(decision.action()).isEqualTo(Action.ALLOW);
+    assertThat(decision.allowlisted()).isEqualTo(2);
+  }
+
+  @Test
+  void noAllowlistedFindingsCountsZero() {
+    assertThat(check(DEFAULT, "key " + AWS_KEY).allowlisted()).isZero();
+  }
+
+  @Test
   void anInterruptDuringDetectionStopsTheEvaluation() {
     Thread.currentThread().interrupt();
     try {
