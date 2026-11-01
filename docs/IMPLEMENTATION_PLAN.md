@@ -287,13 +287,14 @@ Semantics:
 | `GET` | `/v1/rules` | `{ "rules": [{ "id": "...", "name": "..." }] }`, the short names the feed shows |
 | `POST` | `/v1/mode` | `{ "mode": "ON" \| "OFF" }` → new status |
 | `POST` | `/v1/check` | `{ "text": "...", "source": "CLIPBOARD" }` → `Decision` JSON (redactedText included only for REDACT) |
+| `POST` | `/v1/redact` | `{ "text": "...", "source": "CLIPBOARD" }` → same shape as `/v1/check`, with everything above `ALLOW` replaced. The Clean button uses it. Works in any mode, and adds no event |
 | `GET` | `/v1/events` | SSE stream of `AuditEvent` (metadata only); at most 8 subscribers, then `503` |
 | `POST` | `/v1/shutdown` | `202`, then a graceful stop (used by Electron on quit) |
 
 When mode is `OFF`, `/v1/check` returns `ALLOW` with empty findings and does **not** scan.
 
 `/v1/check` responds with `action`, `findings` (`ruleId`, `category`, `severity`, `start`, `end`,
-`fingerprint`), `policyId`, `durationNanos`, and `redactedText` for `REDACT` only. The mode starts
+`fingerprint`, and the `action` the policy gives that one finding), `policyId`, `durationNanos`, and `redactedText` for `REDACT` only. The mode starts
 `ON` on every daemon start and lives in memory, so the app restores the user's choice after spawning.
 
 A check that finds nothing produces no event, so the audit log does not become a timeline of every
@@ -301,7 +302,7 @@ copy. The counters on `/v1/status` still count it. A quiet stream gets a `: ping
 which is also how the daemon notices a subscriber that left, within two pings. A subscriber that falls 256 events
 behind is dropped and reconnects. It then reads `/v1/status`, because missed events are not replayed.
 
-`AuditEvent`: `{ id, timestamp, source, action, findings: [{ruleId, category, severity, fingerprint}], durationMicros }`.
+`AuditEvent`: `{ id, timestamp, source, action, findings: [{ruleId, category, severity, fingerprint, action}], durationMicros }`.
 Also appended as JSON lines to `~/Library/Logs/Tinted/audit.jsonl` (rotate at 5 MB, keep 3). If the
 log cannot be written, the check still answers and the `auditFailures` counter grows.
 
