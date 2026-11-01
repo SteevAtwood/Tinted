@@ -7,13 +7,18 @@ import java.util.Locale;
 public final class Placeholder {
   private static final int SHORT_FINGERPRINT = 6;
   private static final Pattern FORM =
-      Pattern.compile("\\[\\[TINT:[A-Z0-9_]+:[0-9a-f]{6}(?:-[0-9]+)?\\]\\]");
+      Pattern.compile("\\[\\[TINT:([A-Z0-9_]+):[0-9a-f]{6}(?:-[0-9]{1,4})?\\]\\]");
 
   private Placeholder() {}
 
-  /** Matches any placeholder inside a text. */
+  /** Matches any placeholder inside a text. Group 1 is the rule slot. */
   public static Pattern pattern() {
     return FORM;
+  }
+
+  /** How a rule id appears in a placeholder. */
+  public static String ruleSlot(String ruleId) {
+    return ruleId.toUpperCase(Locale.ROOT).replace('-', '_');
   }
 
   public static String shortFingerprint(String fingerprint) {
@@ -25,7 +30,7 @@ public final class Placeholder {
    *     the next distinct one, and so on
    */
   public static String format(String ruleId, String fingerprint, int collision) {
-    String rule = ruleId.toUpperCase(Locale.ROOT).replace('-', '_');
+    String rule = ruleSlot(ruleId);
     String suffix = collision > 1 ? "-" + collision : "";
     return "[[TINT:" + rule + ":" + shortFingerprint(fingerprint) + suffix + "]]";
   }

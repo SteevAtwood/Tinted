@@ -63,22 +63,38 @@ public final class RuleDetector implements Detector {
 
   /**
    * Already redacted text must stay quiet, or redacting twice would nest placeholders. This belongs
-   * to the engine and not the policy, so no policy can turn it off.
+   * to the engine and not the policy, so no policy can turn it off. Only a known rule id counts, so
+   * wrapping a real key in the same brackets does not hide it. Spans come back sorted.
    */
-  private static List<int[]> placeholderSpans(CharSequence text, String lower) {
+  private List<int[]> placeholderSpans(CharSequence text, String lower) {
     if (!lower.contains(PLACEHOLDER_KEYWORD)) {
       return List.of();
     }
     List<int[]> spans = new ArrayList<>();
     Matcher matcher = Placeholder.pattern().matcher(text);
     while (matcher.find()) {
-      spans.add(new int[] {matcher.start(), matcher.end()});
+      if (rules.placeholderSlots().contains(matcher.group(1))) {
+        spans.add(new int[] {matcher.start(), matcher.end()});
+      }
     }
     return spans;
   }
 
   private static boolean insidePlaceholder(List<int[]> placeholders, int start, int end) {
-    return placeholders.stream().anyMatch(span -> span[0] <= start && end <= span[1]);
+    int low = 0;
+    int high = placeholders.size() - 1;
+    while (low <= high) {
+      int middle = (low + high) >>> 1;
+      int[] span = placeholders.get(middle);
+      if (end <= span[0]) {
+        high = middle - 1;
+      } else if (start >= span[1]) {
+        low = middle + 1;
+      } else {
+        return span[0] <= start && end <= span[1];
+      }
+    }
+    return false;
   }
 
   private static boolean allowed(

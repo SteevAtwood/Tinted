@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.google.re2j.Pattern;
 import com.google.re2j.PatternSyntaxException;
+import dev.tinted.engine.redaction.Placeholder;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashSet;
@@ -40,10 +41,15 @@ public final class RuleSet {
   private final List<CompiledRule> compiled;
   private final List<CompiledAllowlist> globalAllowlist;
   private final Map<String, Rule> byId;
+  private final Set<String> placeholderSlots;
 
   private RuleSet(List<CompiledRule> compiled, List<CompiledAllowlist> globalAllowlist) {
     this.compiled = List.copyOf(compiled);
     this.globalAllowlist = List.copyOf(globalAllowlist);
+    this.placeholderSlots =
+        compiled.stream()
+            .map(c -> Placeholder.ruleSlot(c.rule().id()))
+            .collect(Collectors.toUnmodifiableSet());
     this.byId =
         compiled.stream()
             .map(CompiledRule::rule)
@@ -158,6 +164,11 @@ public final class RuleSet {
 
   List<CompiledRule> compiled() {
     return compiled;
+  }
+
+  /** The rule slots a real placeholder can hold. */
+  Set<String> placeholderSlots() {
+    return placeholderSlots;
   }
 
   List<CompiledAllowlist> globalAllowlist() {
