@@ -51,6 +51,21 @@ class RuleAllowlistTest {
   }
 
   @Test
+  void aLineTargetDoesNotReadTheNextLineWhenTheRegexConsumedTheNewline() {
+    String json =
+        """
+        {"version":1,"rules":[{"id":"r","name":"R","description":"d",
+        "regex":"key=([a-z0-9]+)\\\\n","secretGroup":1,"keywords":["key="],"entropy":0,
+        "category":"c","severity":"HIGH","source":"tinted",
+        "allowlists":[{"target":"line","regexes":["^import"]}]}]}
+        """;
+    RuleSet rules = RuleSet.load(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)));
+    DetectionPipeline pipeline = new DetectionPipeline(rules, new Fingerprinter(new byte[32]));
+
+    assertThat(pipeline.scan("key=abc1\nimport x\n")).hasSize(1);
+  }
+
+  @Test
   void aStopwordChecksTheSecretWhateverTheTarget() {
     String allowlist = "{\"target\":\"line\",\"stopwords\":[\"word\"]}";
 
@@ -64,6 +79,37 @@ class RuleAllowlistTest {
 
     assertThat(pipeline.scan("key=safe1")).isEmpty();
     assertThat(pipeline.scan("key=other1")).hasSize(1);
+  }
+
+  @Test
+  void bundledGlobalRegexDropsOnlyExactBooleanWords() {
+    DetectionPipeline bundled =
+        new DetectionPipeline(RuleSet.bundled(), new Fingerprinter(new byte[32]));
+
+    assertThat(bundled.scan("AKIATINTEDFAKEFALSE2")).hasSize(1);
+    assertThat(bundled.scan("password = \"false\"\n")).isEmpty();
+  }
+
+  @Test
+  void bundledGenericRuleKeepsPasswordsThatHoldCommonWords() {
+    DetectionPipeline bundled =
+        new DetectionPipeline(RuleSet.bundled(), new Fingerprinter(new byte[32]));
+
+    assertThat(bundled.scan("password: Admin+Welcome2024!\n"))
+        .extracting(Finding::ruleId)
+        .contains("generic-api-key");
+  }
+
+  @Test
+  void aLongSingleLineStaysBounded() {
+    DetectionPipeline bundled =
+        new DetectionPipeline(RuleSet.bundled(), new Fingerprinter(new byte[32]));
+    String line = "token=q7Tf2Xk9Lm4Zp1 ".repeat(50_000);
+
+    long start = System.nanoTime();
+    bundled.scan(line);
+
+    assertThat((System.nanoTime() - start) / 1_000_000_000).isLessThan(30);
   }
 
   @Test

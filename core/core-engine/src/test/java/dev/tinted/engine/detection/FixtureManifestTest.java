@@ -120,7 +120,7 @@ class FixtureManifestTest {
       String text = read(c.file());
       for (Finding finding : PIPELINE.scan(text)) {
         String value = text.substring(finding.start(), finding.end());
-        assertThat(value.toLowerCase(java.util.Locale.ROOT).contains("tinted"))
+        assertThat(value.toLowerCase(java.util.Locale.ROOT).contains("tintedfake"))
             .as("%s holds a %s value without the fake marker", c.file(), finding.ruleId())
             .isTrue();
       }
