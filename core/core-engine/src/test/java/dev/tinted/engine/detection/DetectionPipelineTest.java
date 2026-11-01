@@ -19,6 +19,33 @@ class DetectionPipelineTest {
       new DetectionPipeline(RuleSet.bundled(), new Fingerprinter(new byte[32]));
 
   @Test
+  void anInterruptAfterDetectionStopsFingerprinting() {
+    Detector interruptsWhenDone =
+        new Detector() {
+          @Override
+          public String id() {
+            return "interrupts";
+          }
+
+          @Override
+          public List<RawMatch> detect(CharSequence text) {
+            Thread.currentThread().interrupt();
+            return List.of(new RawMatch("aws-access-key-id", 0, 4, 0, 4));
+          }
+        };
+    DetectionPipeline interrupted =
+        new DetectionPipeline(
+            RuleSet.bundled(), interruptsWhenDone, new Fingerprinter(new byte[32]));
+
+    try {
+      assertThatThrownBy(() -> interrupted.scan("text"))
+          .isInstanceOf(ScanInterruptedException.class);
+    } finally {
+      Thread.interrupted();
+    }
+  }
+
+  @Test
   void offsetsCountUtf16UnitsAfterAnEmoji() {
     String prefix = "🔑 key: ";
 

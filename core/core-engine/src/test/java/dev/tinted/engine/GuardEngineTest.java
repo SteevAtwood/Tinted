@@ -4,16 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.tinted.engine.detection.RuleSet;
+import dev.tinted.engine.detection.ScanInterruptedException;
 import dev.tinted.engine.model.Action;
 import dev.tinted.engine.model.Decision;
 import dev.tinted.engine.model.Finding;
 import dev.tinted.engine.model.GuardInput;
+import dev.tinted.engine.model.Severity;
 import dev.tinted.engine.model.Source;
 import dev.tinted.engine.policy.Policy;
 import dev.tinted.engine.policy.PolicyLoader;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class GuardEngineTest {
@@ -56,6 +59,36 @@ class GuardEngineTest {
     assertThat(decision.action()).isEqualTo(Action.REDACT);
     assertThat(redacted(decision))
         .matches("before AWS_KEY=\\[\\[TINT:AWS_ACCESS_KEY_ID:[0-9a-f]{6}]]\r\nafter\n");
+  }
+
+  @Test
+  void anInterruptDuringDetectionStopsTheEvaluation() {
+    Thread.currentThread().interrupt();
+    try {
+      assertThatThrownBy(() -> check(DEFAULT, "key " + AWS_KEY))
+          .isInstanceOf(ScanInterruptedException.class);
+    } finally {
+      Thread.interrupted();
+    }
+  }
+
+  @Test
+  void anInterruptAfterDetectionStopsTheOverlapMerge() {
+    DefaultGuardEngine engine =
+        new DefaultGuardEngine(RuleSet.bundled(), PolicyLoader.bundled(), salt(1));
+    List<DefaultGuardEngine.Scored> scored =
+        List.of(
+            new DefaultGuardEngine.Scored(
+                new Finding("rule", "category", Severity.HIGH, 0, 4, "0123456789abcdef"),
+                Action.REDACT));
+
+    Thread.currentThread().interrupt();
+    try {
+      assertThatThrownBy(() -> engine.resolveOverlaps(scored, "text"))
+          .isInstanceOf(ScanInterruptedException.class);
+    } finally {
+      Thread.interrupted();
+    }
   }
 
   @Test

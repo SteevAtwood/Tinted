@@ -7,4 +7,11 @@ public final class ScanInterruptedException extends RuntimeException {
   public ScanInterruptedException() {
     super("scan interrupted");
   }
+
+  /** Leaves the interrupt flag set, because the caller that interrupted may want to see it. */
+  public static void throwIfInterrupted() {
+    if (Thread.currentThread().isInterrupted()) {
+      throw new ScanInterruptedException();
+    }
+  }
 }

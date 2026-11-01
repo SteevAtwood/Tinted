@@ -31,18 +31,14 @@ public final class RuleDetector implements Detector {
     List<int[]> placeholders = placeholderSpans(text, lower);
     List<RawMatch> matches = new ArrayList<>();
     for (RuleSet.CompiledRule compiled : rules.compiled()) {
-      if (Thread.currentThread().isInterrupted()) {
-        throw new ScanInterruptedException();
-      }
+      ScanInterruptedException.throwIfInterrupted();
       Rule rule = compiled.rule();
       if (!rule.keywords().isEmpty() && rule.keywords().stream().noneMatch(lower::contains)) {
         continue;
       }
       Matcher matcher = compiled.pattern().matcher(text);
       while (matcher.find()) {
-        if (Thread.currentThread().isInterrupted()) {
-          throw new ScanInterruptedException();
-        }
+        ScanInterruptedException.throwIfInterrupted();
         int group = secretGroup(rule, matcher);
         int start = matcher.start(group);
         int end = matcher.end(group);
