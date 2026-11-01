@@ -1,0 +1,158 @@
+package dev.tinted.engine;
+
+import dev.tinted.engine.detection.DetectionPipeline;
+import dev.tinted.engine.detection.RuleSet;
+import dev.tinted.engine.model.Action;
+import dev.tinted.engine.model.Decision;
+import dev.tinted.engine.model.Finding;
+import dev.tinted.engine.model.GuardInput;
+import dev.tinted.engine.policy.Policy;
+import dev.tinted.engine.redaction.Fingerprinter;
+import dev.tinted.engine.redaction.Redactor;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+
+/** Stateless after construction and safe to call from many threads. */
+public final class DefaultGuardEngine implements GuardEngine {
+  private record Scored(Finding finding, Action action) {}
+
+  /** Which finding names an overlapping group: strongest action, then severity, then length. */
+  private static final Comparator<Scored> STRONGEST =
+      Comparator.comparing(Scored::action)
+          .reversed()
+          .thenComparing(s -> s.finding().severity(), Comparator.reverseOrder())
+          .thenComparing(s -> s.finding().length(), Comparator.reverseOrder())
+          .thenComparing(s -> s.finding().ruleId());
+
+  private final DetectionPipeline pipeline;
+  private final Policy policy;
+  private final Fingerprinter fingerprinter;
+
+  public DefaultGuardEngine(RuleSet rules, Policy policy, byte[] salt) {
+    this.fingerprinter = new Fingerprinter(salt);
+    this.pipeline = new DetectionPipeline(rules, fingerprinter);
+    this.policy = policy;
+  }
+
+  @Override
+  public Decision evaluate(GuardInput input) {
+    long started = System.nanoTime();
+    String text = input.text();
+    checkSize(text);
+
+    List<Scored> scored = new ArrayList<>();
+    for (Finding finding : pipeline.scan(text)) {
+      String secret = text.substring(finding.start(), finding.end());
+      if (!policy.allowlisted(finding, secret)) {
+        scored.add(new Scored(finding, policy.actionFor(finding)));
+      }
+    }
+    List<Scored> resolved = resolveOverlaps(scored, text);
+
+    Action action =
+        resolved.stream().map(Scored::action).max(Comparator.naturalOrder()).orElse(Action.ALLOW);
+    Optional<String> redacted =
+        action == Action.REDACT
+            ? Optional.of(
+                Redactor.redact(
+                    text,
+                    resolved.stream()
+                        .filter(s -> s.action() == Action.REDACT)
+                        .map(Scored::finding)
+                        .toList()))
+            : Optional.empty();
+    return new Decision(
+        action,
+        resolved.stream().map(Scored::finding).toList(),
+        redacted,
+        policy.id(),
+        System.nanoTime() - started);
+  }
+
+  private void checkSize(String text) {
+    // A char never encodes to fewer than one byte, so the cheap length check cannot reject wrongly.
+    int limit = policy.maxInputBytes();
+    if (text.length() > limit || text.getBytes(StandardCharsets.UTF_8).length > limit) {
+      throw new InputTooLargeException(limit);
+    }
+  }
+
+  /**
+   * Leaves one finding per overlapping group. Everything above {@code ALLOW} merges: the strongest
+   * finding decides the action and names the result, and the result covers the union of the spans.
+   * So a {@code WARN} rule can never hide a {@code REDACT} one, and redacting a key inside a longer
+   * value also replaces the rest of that value instead of leaving it visible and unreported. An
+   * {@code ALLOW} finding touching any of those has nothing to add and is dropped.
+   */
+  private List<Scored> resolveOverlaps(List<Scored> scored, String text) {
+    List<Scored> byStart = new ArrayList<>(scored);
+    byStart.sort(Comparator.comparingInt(s -> s.finding().start()));
+
+    List<Scored> kept = new ArrayList<>();
+    List<Scored> group = new ArrayList<>();
+    int groupEnd = -1;
+    for (Scored candidate : byStart) {
+      if (candidate.action() == Action.ALLOW) {
+        continue;
+      }
+      if (!group.isEmpty() && candidate.finding().start() >= groupEnd) {
+        kept.add(merge(group, text));
+        group.clear();
+      }
+      group.add(candidate);
+      groupEnd = Math.max(groupEnd, candidate.finding().end());
+    }
+    if (!group.isEmpty()) {
+      kept.add(merge(group, text));
+    }
+    return withAllowedFindings(byStart, kept, text);
+  }
+
+  private List<Scored> withAllowedFindings(List<Scored> byStart, List<Scored> kept, String text) {
+    List<Scored> all = new ArrayList<>(kept);
+    List<Scored> allowedGroup = new ArrayList<>();
+    int groupEnd = -1;
+    int next = 0;
+    for (Scored candidate : byStart) {
+      if (candidate.action() != Action.ALLOW) {
+        continue;
+      }
+      Finding finding = candidate.finding();
+      while (next < kept.size() && kept.get(next).finding().end() <= finding.start()) {
+        next++;
+      }
+      if (next < kept.size() && kept.get(next).finding().start() < finding.end()) {
+        continue;
+      }
+      if (!allowedGroup.isEmpty() && finding.start() >= groupEnd) {
+        all.add(merge(allowedGroup, text));
+        allowedGroup.clear();
+      }
+      allowedGroup.add(candidate);
+      groupEnd = Math.max(groupEnd, finding.end());
+    }
+    if (!allowedGroup.isEmpty()) {
+      all.add(merge(allowedGroup, text));
+    }
+    all.sort(Comparator.comparingInt(s -> s.finding().start()));
+    return all;
+  }
+
+  private Scored merge(List<Scored> group, String text) {
+    Scored strongest = group.stream().min(STRONGEST).orElseThrow();
+    int start = group.stream().mapToInt(s -> s.finding().start()).min().orElseThrow();
+    int end = group.stream().mapToInt(s -> s.finding().end()).max().orElseThrow();
+    Finding f = strongest.finding();
+    // The fingerprint has to describe what gets replaced, or two different values would share one
+    // placeholder.
+    boolean widened = start != f.start() || end != f.end();
+    String fingerprint =
+        widened ? fingerprinter.fingerprint(text.substring(start, end)) : f.fingerprint();
+    return new Scored(
+        new Finding(f.ruleId(), f.category(), f.severity(), start, end, fingerprint),
+        strongest.action());
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "id": "default",
+  "version": 1,
+  "defaultAction": "ALLOW",
+  "maxInputBytes": 1048576,
+  "rules": [
+    { "match": { "severity": ["CRITICAL", "HIGH"] }, "action": "REDACT" },
+    { "match": { "category": ["private-key"] }, "action": "REDACT" },
+    { "match": { "severity": ["MEDIUM"] }, "action": "WARN" },
+    { "match": { "ruleId": ["generic-api-key"] }, "action": "WARN" }
+  ],
+  "allowlist": {
+    "fingerprints": [],
+    "regexes": ["(?i)^(?:example|dummy|changeme|x{4,})$"],
+    "ruleIds": []
+  }
+}
