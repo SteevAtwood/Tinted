@@ -48,6 +48,13 @@
         </includes>
       </resource>
       <resource>
+        <directory>${project.basedir}/../../policies</directory>
+        <targetPath>dev/tinted/engine/policies</targetPath>
+        <includes>
+          <include>default.json</include>
+        </includes>
+      </resource>
+      <resource>
         <directory>${project.basedir}/../../rules</directory>
         <targetPath>dev/tinted/engine/rules</targetPath>
         <includes>
