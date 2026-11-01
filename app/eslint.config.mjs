@@ -19,8 +19,13 @@ export default defineConfig(
     },
   },
   {
-    files: ['src/main/**/*.ts', '*.config.ts'],
+    files: ['src/main/**/*.ts', 'e2e/**/*.ts', '*.config.ts'],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // Everything main logs goes through log.ts, which only takes event codes and metadata.
+    files: ['src/main/**/*.ts', 'src/preload/**/*.ts'],
+    rules: { 'no-console': 'error' },
   },
   {
     files: ['src/preload/**/*.ts'],
@@ -72,6 +77,7 @@ export default defineConfig(
   {
     files: ['**/*.{js,mjs,cjs}'],
     extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: { globals: globals.node },
   },
   prettier,
 );

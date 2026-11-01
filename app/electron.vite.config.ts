@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { defineConfig } from 'electron-vite';
 import type { Plugin } from 'vite';
 
@@ -42,5 +43,13 @@ export default defineConfig({
   preload: {},
   renderer: {
     plugins: [contentSecurityPolicy()],
+    build: {
+      rollupOptions: {
+        input: {
+          index: resolve(__dirname, 'src/renderer/index.html'),
+          edge: resolve(__dirname, 'src/renderer/edge.html'),
+        },
+      },
+    },
   },
 });
