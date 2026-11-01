@@ -39,13 +39,62 @@ public final class RuleDetector implements Detector {
         if (start < 0 || end <= start) {
           continue;
         }
-        if (rule.entropy() > 0 && Entropy.shannon(text, start, end) < rule.entropy()) {
+        if (rule.entropy() > 0 && Entropy.shannon(text, start, end) <= rule.entropy()) {
+          continue;
+        }
+        if (allowed(compiled, rules.globalAllowlist(), text, matcher, start, end)) {
           continue;
         }
         matches.add(new RawMatch(rule.id(), matcher.start(), matcher.end(), start, end));
       }
     }
     return matches;
+  }
+
+  private static boolean allowed(
+      RuleSet.CompiledRule compiled,
+      List<RuleSet.CompiledAllowlist> global,
+      CharSequence text,
+      Matcher matcher,
+      int start,
+      int end) {
+    String secret = text.subSequence(start, end).toString();
+    String lowerSecret = secret.toLowerCase(Locale.ROOT);
+    for (List<RuleSet.CompiledAllowlist> lists : List.of(global, compiled.allowlists())) {
+      for (RuleSet.CompiledAllowlist list : lists) {
+        if (list.stopwords().stream().anyMatch(lowerSecret::contains)) {
+          return true;
+        }
+        if (!list.patterns().isEmpty()) {
+          CharSequence view = view(list.target(), text, matcher, secret);
+          if (list.patterns().stream().anyMatch(pattern -> pattern.matcher(view).find())) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  private static CharSequence view(
+      String target, CharSequence text, Matcher matcher, String secret) {
+    return switch (target) {
+      case Allowlist.MATCH -> text.subSequence(matcher.start(), matcher.end());
+      case Allowlist.LINE -> line(text, matcher.start(), matcher.end());
+      default -> secret;
+    };
+  }
+
+  private static CharSequence line(CharSequence text, int matchStart, int matchEnd) {
+    int start = matchStart;
+    while (start > 0 && text.charAt(start - 1) != '\n') {
+      start--;
+    }
+    int end = matchEnd;
+    while (end < text.length() && text.charAt(end) != '\n') {
+      end++;
+    }
+    return text.subSequence(start, end);
   }
 
   private static int secretGroup(Rule rule, Matcher matcher) {

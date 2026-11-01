@@ -13,7 +13,8 @@ import java.util.List;
  *     the regex always runs
  * @param entropy minimum Shannon entropy of the secret group in bits per character; 0 disables the
  *     check
- * @param source {@code tinted} for hand-written rules
+ * @param source {@code tinted} for hand-written rules, {@code gitleaks} for imported ones
+ * @param allowlists values this rule must not report
  */
 public record Rule(
     String id,
@@ -25,4 +26,9 @@ public record Rule(
     double entropy,
     String category,
     Severity severity,
-    String source) {}
+    String source,
+    List<Allowlist> allowlists) {
+  public Rule {
+    allowlists = allowlists == null ? List.of() : List.copyOf(allowlists);
+  }
+}

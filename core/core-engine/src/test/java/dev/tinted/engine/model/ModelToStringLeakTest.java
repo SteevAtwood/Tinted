@@ -34,6 +34,9 @@ class ModelToStringLeakTest {
           "description",
           "regex",
           "keywords",
+          "target",
+          "regexes",
+          "stopwords",
           "source");
 
   @Test
