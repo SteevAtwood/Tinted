@@ -29,9 +29,11 @@ public final class DefaultGuardEngine implements GuardEngine {
 
   private final DetectionPipeline pipeline;
   private final Policy policy;
+  private final Fingerprinter fingerprinter;
 
   public DefaultGuardEngine(RuleSet rules, Policy policy, byte[] salt) {
-    this.pipeline = new DetectionPipeline(rules, new Fingerprinter(salt));
+    this.fingerprinter = new Fingerprinter(salt);
+    this.pipeline = new DetectionPipeline(rules, fingerprinter);
     this.policy = policy;
   }
 
@@ -48,7 +50,7 @@ public final class DefaultGuardEngine implements GuardEngine {
         scored.add(new Scored(finding, policy.actionFor(finding)));
       }
     }
-    List<Scored> resolved = resolveOverlaps(scored);
+    List<Scored> resolved = resolveOverlaps(scored, text);
 
     Action action =
         resolved.stream().map(Scored::action).max(Comparator.naturalOrder()).orElse(Action.ALLOW);
@@ -79,49 +81,78 @@ public final class DefaultGuardEngine implements GuardEngine {
   }
 
   /**
-   * Leaves at most one finding per overlapping group. Stronger actions go first and a weaker
-   * finding that touches one is dropped, so a {@code WARN} rule can never hide a {@code REDACT} one
-   * on the same text. Within one action, findings that overlap merge into the strongest one and it
-   * takes the union of their spans, so no part of either secret stays visible.
+   * Leaves one finding per overlapping group. Everything above {@code ALLOW} merges: the strongest
+   * finding decides the action and names the result, and the result covers the union of the spans.
+   * So a {@code WARN} rule can never hide a {@code REDACT} one, and redacting a key inside a longer
+   * value also replaces the rest of that value instead of leaving it visible and unreported. An
+   * {@code ALLOW} finding touching any of those has nothing to add and is dropped.
    */
-  private static List<Scored> resolveOverlaps(List<Scored> scored) {
+  private List<Scored> resolveOverlaps(List<Scored> scored, String text) {
+    List<Scored> byStart = new ArrayList<>(scored);
+    byStart.sort(Comparator.comparingInt(s -> s.finding().start()));
+
     List<Scored> kept = new ArrayList<>();
-    for (Action action : List.of(Action.BLOCK, Action.REDACT, Action.WARN, Action.ALLOW)) {
-      List<Scored> candidates =
-          scored.stream()
-              .filter(s -> s.action() == action)
-              .filter(s -> kept.stream().noneMatch(k -> overlap(k.finding(), s.finding())))
-              .sorted(Comparator.comparingInt(s -> s.finding().start()))
-              .toList();
-      List<Scored> group = new ArrayList<>();
-      int groupEnd = -1;
-      for (Scored candidate : candidates) {
-        if (!group.isEmpty() && candidate.finding().start() >= groupEnd) {
-          kept.add(merge(group));
-          group.clear();
-        }
-        group.add(candidate);
-        groupEnd = Math.max(groupEnd, candidate.finding().end());
+    List<Scored> group = new ArrayList<>();
+    int groupEnd = -1;
+    for (Scored candidate : byStart) {
+      if (candidate.action() == Action.ALLOW) {
+        continue;
       }
-      if (!group.isEmpty()) {
-        kept.add(merge(group));
+      if (!group.isEmpty() && candidate.finding().start() >= groupEnd) {
+        kept.add(merge(group, text));
+        group.clear();
       }
+      group.add(candidate);
+      groupEnd = Math.max(groupEnd, candidate.finding().end());
     }
-    kept.sort(Comparator.comparingInt(s -> s.finding().start()));
-    return kept;
+    if (!group.isEmpty()) {
+      kept.add(merge(group, text));
+    }
+    return withAllowedFindings(byStart, kept, text);
   }
 
-  private static boolean overlap(Finding a, Finding b) {
-    return a.start() < b.end() && b.start() < a.end();
+  private List<Scored> withAllowedFindings(List<Scored> byStart, List<Scored> kept, String text) {
+    List<Scored> all = new ArrayList<>(kept);
+    List<Scored> allowedGroup = new ArrayList<>();
+    int groupEnd = -1;
+    int next = 0;
+    for (Scored candidate : byStart) {
+      if (candidate.action() != Action.ALLOW) {
+        continue;
+      }
+      Finding finding = candidate.finding();
+      while (next < kept.size() && kept.get(next).finding().end() <= finding.start()) {
+        next++;
+      }
+      if (next < kept.size() && kept.get(next).finding().start() < finding.end()) {
+        continue;
+      }
+      if (!allowedGroup.isEmpty() && finding.start() >= groupEnd) {
+        all.add(merge(allowedGroup, text));
+        allowedGroup.clear();
+      }
+      allowedGroup.add(candidate);
+      groupEnd = Math.max(groupEnd, finding.end());
+    }
+    if (!allowedGroup.isEmpty()) {
+      all.add(merge(allowedGroup, text));
+    }
+    all.sort(Comparator.comparingInt(s -> s.finding().start()));
+    return all;
   }
 
-  private static Scored merge(List<Scored> group) {
+  private Scored merge(List<Scored> group, String text) {
     Scored strongest = group.stream().min(STRONGEST).orElseThrow();
     int start = group.stream().mapToInt(s -> s.finding().start()).min().orElseThrow();
     int end = group.stream().mapToInt(s -> s.finding().end()).max().orElseThrow();
     Finding f = strongest.finding();
+    // The fingerprint has to describe what gets replaced, or two different values would share one
+    // placeholder.
+    boolean widened = start != f.start() || end != f.end();
+    String fingerprint =
+        widened ? fingerprinter.fingerprint(text.substring(start, end)) : f.fingerprint();
     return new Scored(
-        new Finding(f.ruleId(), f.category(), f.severity(), start, end, f.fingerprint()),
+        new Finding(f.ruleId(), f.category(), f.severity(), start, end, fingerprint),
         strongest.action());
   }
 }

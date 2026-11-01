@@ -131,6 +131,52 @@ class GuardEngineTest {
   }
 
   @Test
+  void aKeyInsideALongerValueTakesTheWholeValue() {
+    Decision decision = check(DEFAULT, "password = \"secret9-" + AWS_KEY + "-more7\"\n");
+
+    String out = redacted(decision);
+    assertThat(out.contains(AWS_KEY)).as("key survived").isFalse();
+    assertThat(out.contains("secret9")).as("start of the value survived").isFalse();
+    assertThat(out.contains("more7")).as("end of the value survived").isFalse();
+    assertThat(check(DEFAULT, out).findings()).isEmpty();
+  }
+
+  @Test
+  void mergedSpansOfDifferentValuesGetDifferentPlaceholders() {
+    String first = redacted(check(DEFAULT, "password = \"aaa1-" + AWS_KEY + "\"\n"));
+    String second = redacted(check(DEFAULT, "password = \"bbb2-" + AWS_KEY + "\"\n"));
+
+    assertThat(first).isNotEqualTo(second);
+  }
+
+  @Test
+  void bytesAroundASecretSurviveBomEmojiAndCarriageReturns() {
+    String before = "\uFEFF🔑 é\r\nkey ";
+    String after = " 🧪\r\n";
+
+    String out = redacted(check(DEFAULT, before + AWS_KEY + after));
+
+    assertThat(out).startsWith(before).endsWith(after);
+  }
+
+  @Test
+  void theDefaultAllowlistOnlyDropsWholePlaceholderWords() {
+    assertThat(check(DEFAULT, "password = \"changeme\"\n").findings()).isEmpty();
+    assertThat(check(DEFAULT, "password = \"xxxxxxxxxx\"\n").findings()).isEmpty();
+    assertThat(check(DEFAULT, "ghp_TINTEDFAKEXXXX0123456789qwertyuiopas").action())
+        .isEqualTo(Action.REDACT);
+    assertThat(check(DEFAULT, "postgres://app:ExampleCorp9Tq7@db.internal/app").action())
+        .isEqualTo(Action.REDACT);
+  }
+
+  @Test
+  void placeholderShapedTextAroundARealSecretDoesNotHideIt() {
+    assertThat(check(DEFAULT, "[[TINT:" + AWS_KEY + ":abcdef]]").action()).isEqualTo(Action.REDACT);
+    assertThat(check(DEFAULT, "DB_PASSWORD=[[TINT:NOTAKNOWNRULE:abcdef]]\n").findings())
+        .isNotEmpty();
+  }
+
+  @Test
   void aWeakLongerFindingDoesNotHideAStrongerOneInsideIt() {
     Decision decision = check(DEFAULT, "password = \"prefix-" + AWS_KEY + "-suffix\"\n");
 
