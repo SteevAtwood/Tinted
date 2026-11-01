@@ -27,7 +27,7 @@ const EVENT = {
   timestamp: '2026-11-01T12:00:00Z',
   source: 'CLIPBOARD',
   action: 'REDACT',
-  findings: [{ ruleId: 'r', category: 'c', severity: 'HIGH', fingerprint: 'f' }],
+  findings: [{ ruleId: 'r', category: 'c', severity: 'HIGH', fingerprint: 'f', action: 'REDACT' }],
   durationMicros: 9,
 };
 
@@ -73,6 +73,70 @@ describe('core client', () => {
     );
 
     await expect(client.ruleNames()).resolves.toEqual({ a: 'A key' });
+  });
+
+  it('checks text and keeps only the fields it knows', async () => {
+    let body = '';
+    let url = '';
+    const client = await serve((req, res) => {
+      url = req.url ?? '';
+      req.on('data', (chunk: Buffer) => (body += chunk.toString()));
+      req.on('end', () =>
+        json(res, {
+          action: 'REDACT',
+          findings: [{ ruleId: 'r', fingerprint: 'f', action: 'WARN', start: 1, end: 2 }],
+          redactedText: 'clean text',
+          policyId: 'default',
+        }),
+      );
+    });
+
+    const result = await client.check('some text');
+
+    expect(url).toBe('/v1/check');
+    expect(JSON.parse(body)).toEqual({ text: 'some text', source: 'CLIPBOARD' });
+    expect(result).toEqual({
+      action: 'REDACT',
+      findings: [{ ruleId: 'r', fingerprint: 'f', action: 'WARN' }],
+      redactedText: 'clean text',
+      skipped: false,
+    });
+  });
+
+  it('redacts through its own endpoint, and reports no text when there is none', async () => {
+    let url = '';
+    const client = await serve((req, res) => {
+      url = req.url ?? '';
+      json(res, { action: 'ALLOW', findings: [] });
+    });
+
+    const result = await client.redact('text');
+
+    expect(url).toBe('/v1/redact');
+    expect(result.redactedText).toBeNull();
+  });
+
+  it('says when a paused core scanned nothing', async () => {
+    const client = await serve((_req, res) =>
+      json(res, { action: 'ALLOW', findings: [], skipped: true }),
+    );
+
+    await expect(client.check('text')).resolves.toMatchObject({ skipped: true });
+  });
+
+  it('reports the status of a refused check and never quotes the text', async () => {
+    const client = await serve((_req, res) => json(res, { error: { code: 'too_large' } }, 413));
+
+    const error = await client.check('CANARY-TEXT').catch((e: unknown) => e);
+
+    expect(error).toMatchObject({ status: 413, reason: 'offline' });
+    expect((error as Error).message.includes('CANARY-TEXT')).toBe(false);
+  });
+
+  it('refuses a check body with the wrong shape', async () => {
+    const client = await serve((_req, res) => json(res, { action: 'NOPE', findings: [] }));
+
+    await expect(client.check('text')).rejects.toBeInstanceOf(CoreRequestError);
   });
 
   it('reports a refused connection as offline', async () => {
@@ -134,7 +198,7 @@ describe('core client', () => {
         timestamp: EVENT.timestamp,
         source: 'CLIPBOARD',
         action: 'REDACT',
-        findings: [{ ruleId: 'r', fingerprint: 'f' }],
+        findings: [{ ruleId: 'r', fingerprint: 'f', action: 'REDACT' }],
       },
     ]);
   });

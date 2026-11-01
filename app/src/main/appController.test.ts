@@ -15,9 +15,9 @@ const health = (mode: 'ON' | 'OFF'): Health => ({ mode, version: '1' });
 const EVENT: AuditEvent = {
   id: 1,
   timestamp: '2026-11-01T12:00:00Z',
-  source: 'CLIPBOARD',
+  source: 'CLI',
   action: 'REDACT',
-  findings: [{ ruleId: 'aws-access-key-id', fingerprint: 'fp' }],
+  findings: [{ ruleId: 'aws-access-key-id', fingerprint: 'fp', action: 'REDACT' }],
 };
 
 function setup(settings: Partial<Settings> = {}, readSettings: () => Settings | null = () => null) {
@@ -275,6 +275,101 @@ describe('core info retry', () => {
     t.controller.onCoreHealthy(t.client, health('ON'));
     await vi.advanceTimersByTimeAsync(0);
     expect(t.ruleNames).toHaveBeenCalledTimes(2);
+    t.controller.dispose();
+  });
+});
+
+describe('clipboard sensor', () => {
+  const FINDING = { ruleId: 'aws-access-key-id', fingerprint: 'fp' };
+  const NEW_FINDING = { ...FINDING, action: 'REDACT' } as const;
+
+  it('is active only while protected with the core up', async () => {
+    const t = setup();
+    expect(t.controller.sensorActive).toBe(false);
+
+    t.controller.onCoreUp(t.client);
+    expect(t.controller.sensorActive).toBe(true);
+
+    t.controller.toggleMode();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.controller.sensorActive).toBe(false);
+
+    t.controller.toggleMode();
+    await vi.advanceTimersByTimeAsync(0);
+    t.controller.onCoreLost('offline');
+    expect(t.controller.sensorActive).toBe(false);
+    t.controller.dispose();
+  });
+
+  it('passes the limit from the core on to the sensor', async () => {
+    const t = setup();
+    t.controller.onCoreUp(t.client);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(t.controller.current.maxInputBytes).toBe(1048576);
+    t.controller.dispose();
+  });
+
+  it('counts a secret as hidden only once it is cleaned, and uncounts it on undo', () => {
+    const t = setup();
+    t.controller.onCoreUp(t.client);
+
+    t.controller.sensorEvents.onFindings([NEW_FINDING]);
+    expect(t.last()?.hidden).toBe(0);
+    expect(t.last()?.toast).toMatchObject({ kind: 'found', count: 1 });
+
+    t.controller.sensorEvents.onCleaned([FINDING], false, []);
+    expect(t.last()?.hidden).toBe(1);
+    expect(t.last()?.toast?.kind).toBe('hidden');
+
+    t.controller.sensorEvents.onUndone([FINDING]);
+    expect(t.last()?.hidden).toBe(0);
+    expect(t.last()?.toast?.kind).toBe('found');
+    t.controller.dispose();
+  });
+
+  it('flashes the edges for a finding in the clipboard', () => {
+    const t = setup();
+    t.controller.onCoreUp(t.client);
+
+    t.controller.sensorEvents.onFindings([NEW_FINDING]);
+
+    expect(t.edges[t.edges.length - 1]?.effect).toBe('flash');
+    t.controller.dispose();
+  });
+
+  it('shows ERROR while the clipboard cannot be read, even with a healthy core', () => {
+    const t = setup();
+    t.controller.onCoreUp(t.client);
+
+    t.controller.sensorEvents.onReadFailing(true);
+    t.controller.onCoreHealthy(t.client, health('ON'));
+    expect(t.last()?.protection).toEqual({ kind: 'error', reason: 'clipboard' });
+    expect(t.edges[t.edges.length - 1]?.state).toBe('error');
+
+    t.controller.sensorEvents.onReadFailing(false);
+    expect(t.last()?.protection.kind).toBe('on');
+    t.controller.dispose();
+  });
+
+  it('shows ERROR when a check fails, and recovers on the next health check', () => {
+    const t = setup();
+    t.controller.onCoreUp(t.client);
+
+    t.controller.sensorEvents.onCheckFailed('timeout');
+    expect(t.last()?.protection).toEqual({ kind: 'error', reason: 'timeout' });
+
+    t.controller.onCoreHealthy(t.client, health('ON'));
+    expect(t.last()?.protection.kind).toBe('on');
+    t.controller.dispose();
+  });
+
+  it('saves the auto-clean choice', () => {
+    const t = setup();
+
+    t.controller.setAutoClean(true);
+
+    expect(t.saved[t.saved.length - 1]?.autoClean).toBe(true);
     t.controller.dispose();
   });
 });

@@ -1,4 +1,5 @@
 import type { EdgeCommand, ErrorReason, Snapshot } from '../shared/ipc';
+import type { SensorEvents } from './clipboardSensor';
 import type { CoreClient, Health } from './coreClient';
 import { CoreRequestError } from './coreClient';
 import { edgeForChange, edgeForFinding, edgeForSetting } from './edgeEffects';
@@ -78,7 +79,11 @@ export class AppController {
         this.deps.playEdge(command);
       }
     }
-    if (event.type === 'audit' && this.state.pulse !== previous.pulse && this.state.pulse) {
+    if (
+      (event.type === 'audit' || event.type === 'clipboard-findings') &&
+      this.state.pulse !== previous.pulse &&
+      this.state.pulse
+    ) {
       const level = this.state.pulse.level === 'warn' ? 'warn' : 'finding';
       const command = edgeForFinding(after, level, this.settings.edgeGlow);
       if (command) {
@@ -119,7 +124,12 @@ export class AppController {
     this.coreInfoLoading = true;
     try {
       const [status, names] = await Promise.all([client.status(), client.ruleNames()]);
-      this.dispatch({ type: 'policy', policyId: status.policyId, ruleCount: status.ruleCount });
+      this.dispatch({
+        type: 'policy',
+        policyId: status.policyId,
+        ruleCount: status.ruleCount,
+        maxInputBytes: status.maxInputBytes,
+      });
       this.dispatch({ type: 'rules', names });
       this.coreInfoLoaded = true;
     } catch (error) {
@@ -194,6 +204,33 @@ export class AppController {
     if (this.state.mode === 'OFF' && this.settings.pausedReminder) {
       this.reminder = setTimeout(() => this.dispatch({ type: 'reminder' }), PAUSED_REMINDER_MS);
     }
+  }
+
+  /** What the clipboard sensor asks of the rest of the app. */
+  get coreClient(): CoreClient | null {
+    return this.client;
+  }
+
+  get sensorActive(): boolean {
+    return this.state.core.up && this.state.mode === 'ON';
+  }
+
+  /** The sensor's news, turned into state. */
+  readonly sensorEvents: SensorEvents = {
+    onFindings: (findings) =>
+      this.dispatch({ type: 'clipboard-findings', findings, at: this.deps.now() }),
+    onSettled: () => this.dispatch({ type: 'clipboard-settled' }),
+    onCleaned: (findings, auto, remaining) =>
+      this.dispatch({ type: 'clipboard-cleaned', findings, remaining, auto, at: this.deps.now() }),
+    onUndone: (findings) => this.dispatch({ type: 'clipboard-undone', findings }),
+    onUndoExpired: () => this.dispatch({ type: 'undo-expired' }),
+    onCheckFailed: (reason) => this.dispatch({ type: 'core-lost', reason }),
+    onReadFailing: (failing) => this.dispatch({ type: 'clipboard-failing', failing }),
+  };
+
+  setAutoClean(autoClean: boolean): void {
+    this.updateSettings({ autoClean });
+    this.deps.render(this.state, this.snapshot());
   }
 
   setExpanded(expanded: boolean): void {

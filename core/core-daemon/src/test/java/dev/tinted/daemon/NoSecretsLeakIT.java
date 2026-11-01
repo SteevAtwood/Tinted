@@ -108,6 +108,8 @@ class NoSecretsLeakIT {
       // The server stops reading after its 413, so the client can lose the response to a reset.
     }
     daemon.check(canary + "x".repeat(1024 * 1024));
+    daemon.post("/v1/redact", "{\"text\":\"" + canary);
+    daemon.post("/v1/redact", "{\"text\":\"" + canary + "\",\"source\":\"CLIPBOARD\"}");
     daemon.get("/v1/" + canary);
     daemon.get("/v1/health?value=" + canary);
     daemon.send(daemon.authorized("/v1/health").header("Origin", canary));

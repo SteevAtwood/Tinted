@@ -21,8 +21,9 @@ body {
 
 .stage {
   display: flex;
-  justify-content: center;
-  align-items: flex-start;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
   padding-top: 12px;
 }
 
@@ -334,6 +335,64 @@ button:focus-visible {
   font-size: var(--tint-fs-sm);
 }
 
+.placeholder {
+  color: var(--tint-link);
+  font-family: var(--tint-font-mono);
+  font-size: var(--tint-fs-xs);
+  overflow-wrap: anywhere;
+}
+
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 14px;
+  margin-top: 4px;
+}
+
+.row-actions button {
+  color: var(--tint-link);
+  font-size: var(--tint-fs-sm);
+  font-weight: 600;
+}
+
+/* Toast row, docs/DESIGN.md §7. */
+.toast {
+  box-sizing: border-box;
+  height: 32px;
+  max-width: 356px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+  color: var(--tint-text);
+  font-size: var(--tint-fs-sm);
+  background: var(--tint-glass-bg);
+  border: 1px solid var(--tint-glass-border);
+  border-radius: 12px;
+  box-shadow: var(--tint-shadow);
+  animation: toast-in var(--tint-dur-med) var(--tint-ease-out);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+.toast-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.toast-action {
+  flex: none;
+  color: var(--tint-link);
+  font-weight: 600;
+}
+
 .panel-foot {
   display: flex;
   justify-content: space-between;
@@ -359,7 +418,8 @@ button:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .pill,
-  .panel {
+  .panel,
+  .toast {
     transition: none;
     animation: none;
   }

@@ -4,6 +4,8 @@ import com.sun.net.httpserver.HttpServer;
 import dev.tinted.engine.GuardEngine;
 import dev.tinted.engine.audit.AuditSink;
 import dev.tinted.engine.detection.Rule;
+import dev.tinted.engine.model.Action;
+import dev.tinted.engine.model.Finding;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
@@ -23,6 +25,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -63,7 +66,8 @@ public final class Daemon {
       String policyId,
       List<Rule> rules,
       int maxInputBytes,
-      Duration checkTimeout) {}
+      Duration checkTimeout,
+      Function<Finding, Action> actionFor) {}
 
   private final Path dataDir;
   private final FileChannel lockChannel;
@@ -92,7 +96,8 @@ public final class Daemon {
             config.policyId(),
             config.checkTimeout(),
             counters,
-            List.<AuditSink>of(audit, events));
+            List.<AuditSink>of(audit, events),
+            config.actionFor());
     // Platform threads on purpose. The JDK server blocks inside synchronized methods, so in Java 21
     // a virtual thread reading a request pins its carrier, and as many half-sent requests as there
     // are cores stop the whole server before any token check. Connections are capped above.
@@ -115,7 +120,8 @@ public final class Daemon {
                 version,
                 config.policyId(),
                 config.rules().stream().map(r -> new ApiTypes.RuleBody(r.id(), r.name())).toList(),
-                config.maxInputBytes()),
+                config.maxInputBytes(),
+                config.actionFor()),
             counters,
             checker,
             events,

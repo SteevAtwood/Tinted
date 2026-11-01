@@ -8,12 +8,14 @@ export interface TrayMenuModel {
   hotkeyFailed: boolean;
   showPill: boolean;
   edgeGlow: EdgeGlow;
+  autoClean: boolean;
 }
 
 export interface TrayMenuActions {
   toggleMode(): void;
   setShowPill(show: boolean): void;
   setEdgeGlow(glow: EdgeGlow): void;
+  setAutoClean(autoClean: boolean): void;
   openAuditLog(): void;
   openPreferences(): void;
   quit(): void;
@@ -62,6 +64,12 @@ export function buildTrayMenu(model: TrayMenuModel, actions: TrayMenuActions): T
         glow(t('tray.edgeAlways'), 'persistent'),
         glow(t('tray.edgeOff'), 'off'),
       ],
+    },
+    {
+      label: t('tray.autoClean'),
+      type: 'checkbox',
+      checked: model.autoClean,
+      click: () => actions.setAutoClean(!model.autoClean),
     },
     { type: 'separator' },
     { label: t('tray.openAudit'), click: () => actions.openAuditLog() },

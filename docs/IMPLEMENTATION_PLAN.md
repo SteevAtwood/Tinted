@@ -287,13 +287,14 @@ Semantics:
 | `GET` | `/v1/rules` | `{ "rules": [{ "id": "...", "name": "..." }] }`, the short names the feed shows |
 | `POST` | `/v1/mode` | `{ "mode": "ON" \| "OFF" }` → new status |
 | `POST` | `/v1/check` | `{ "text": "...", "source": "CLIPBOARD" }` → `Decision` JSON (redactedText included only for REDACT) |
+| `POST` | `/v1/redact` | `{ "text": "...", "source": "CLIPBOARD" }` → same shape as `/v1/check`, with everything above `ALLOW` replaced. The Clean button uses it. Works in any mode, and adds no event |
 | `GET` | `/v1/events` | SSE stream of `AuditEvent` (metadata only); at most 8 subscribers, then `503` |
 | `POST` | `/v1/shutdown` | `202`, then a graceful stop (used by Electron on quit) |
 
 When mode is `OFF`, `/v1/check` returns `ALLOW` with empty findings and does **not** scan.
 
 `/v1/check` responds with `action`, `findings` (`ruleId`, `category`, `severity`, `start`, `end`,
-`fingerprint`), `policyId`, `durationNanos`, and `redactedText` for `REDACT` only. The mode starts
+`fingerprint`, and the `action` the policy gives that one finding), `policyId`, `durationNanos`, `redactedText` for `REDACT` only, and `skipped: true` while paused, because nothing was scanned and that is not a clean result. The mode starts
 `ON` on every daemon start and lives in memory, so the app restores the user's choice after spawning.
 
 A check that finds nothing produces no event, so the audit log does not become a timeline of every
@@ -301,7 +302,7 @@ copy. The counters on `/v1/status` still count it. A quiet stream gets a `: ping
 which is also how the daemon notices a subscriber that left, within two pings. A subscriber that falls 256 events
 behind is dropped and reconnects. It then reads `/v1/status`, because missed events are not replayed.
 
-`AuditEvent`: `{ id, timestamp, source, action, findings: [{ruleId, category, severity, fingerprint}], durationMicros }`.
+`AuditEvent`: `{ id, timestamp, source, action, findings: [{ruleId, category, severity, fingerprint, action}], durationMicros }`.
 Also appended as JSON lines to `~/Library/Logs/Tinted/audit.jsonl` (rotate at 5 MB, keep 3). If the
 log cannot be written, the check still answers and the `auditFailures` counter grows.
 
@@ -343,18 +344,34 @@ Respect `prefers-reduced-motion`. Group repeated identical findings (same finger
 - Optional reminder: if OFF for > 20 min, pulse grey pill once (setting, default on).
 
 ### Clipboard sensor
-- Poll `clipboard.readText()` every 500 ms while mode is ON. Compare SHA-256 of the text with
-  the last seen hash; only changed text is sent to `/v1/check`.
+- Poll `clipboard.readText()` every 500 ms while mode is ON. Compare a keyed HMAC-SHA256 of the text
+  with the last seen hash; only changed text is sent to `/v1/check`. The key is random per run and
+  never stored, so a hash in memory cannot be brute-forced back into a short password.
 - Skip if text is empty, larger than `maxInputBytes` (from `/v1/status`), or equal to the text
   Tinted itself just wrote (track hash of own writes).
 - On `REDACT`: show feed row `"AWS access key ×1 · clipboard"` with buttons
   **[Clean clipboard]** **[Keep]** **[Allow this one]** (adds fingerprint to allowlist via
-  future endpoint — Phase 6). Setting `autoClean: true` cleans without asking.
-- On `WARN`: feed row only, no buttons except **[Clean]**.
-- Do not keep raw clipboard text in memory after the check completes; never send it to the
-  renderer. Renderer only receives metadata.
-- Note in README: macOS may show a system prompt for programmatic clipboard access on newer
-  versions — verify on the target macOS and document the behaviour.
+  future endpoint — Phase 6). Setting `autoClean: true`, off by default, cleans without asking.
+- On `WARN`: feed row with **[Clean clipboard]** and **[Keep]**. `autoClean` leaves these alone.
+- Clean re-reads the clipboard and goes ahead only if it still holds the checked text, so newer
+  content is never overwritten. It calls `/v1/redact`, which replaces everything above `ALLOW`, then
+  clears the clipboard before writing, so no HTML copy of the secret stays behind.
+- `N hidden` counts secrets actually cleaned. A secret still in the clipboard is not hidden, and that
+  includes a warning auto-clean left behind, which keeps its **[Clean clipboard]** button.
+- Clipboard rows come from the check response. The event stream adds rows only for other sources, so
+  a gap in the stream cannot lose a finding, and nothing is counted twice.
+- If the clipboard cannot be read three times in a row, the pill shows `Not protected · cannot read
+  clipboard`, because `Protected` would not be true.
+- Text retention: between a check and a Clean, main holds a hash and metadata, and the text stays in
+  the clipboard. After a Clean, main holds the original for 30 s for **Undo**, as one reference that
+  is then dropped. JavaScript strings cannot be erased, so a copy may stay in the heap until it is
+  collected. The renderer only ever receives metadata.
+- Undo restores plain text only, so the rich copy of the original does not come back.
+- macOS may show a system prompt for programmatic clipboard access on newer versions. Measured on
+  macOS 26.6.2: 40 reads over 20 s from a background Electron process all returned at once, at most
+  3 ms each, so nothing blocks. A person still has to confirm that no banner appears
+  (`docs/manual-checks.md`).
+- Password managers' concealed clipboard items are scanned like any other text in v1.
 
 ### Core process lifecycle
 - In dev: run `core-daemon` jar with system Java 21. In packaged app: bundled `jlink` runtime
@@ -515,7 +532,11 @@ Does **not** protect against:
 - Local history in AI apps retains whatever was actually pasted.
 
 Assets to protect inside Tinted itself: salt, daemon token, audit log (metadata only),
-policy files (may contain sensitive allowlist regexes).
+policy files (may contain sensitive allowlist regexes), and the original text during the 30 s Undo
+window, in main-process memory only.
+
+Text over `maxInputBytes` is not checked at all. A check that fails three times is given up on, and
+the pill shows the error state while it happens.
 
 ---
 

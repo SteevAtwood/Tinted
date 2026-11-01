@@ -19,7 +19,8 @@ class DaemonToStringLeakTest {
 
   @Test
   void aCheckResponsePrintsNoRedactedText() {
-    CheckResponse response = new CheckResponse(Action.REDACT, List.of(), CANARY, "default", 0);
+    CheckResponse response =
+        new CheckResponse(Action.REDACT, List.of(), CANARY, "default", 0, null);
 
     assertThat(response.toString().contains(CANARY)).isFalse();
   }

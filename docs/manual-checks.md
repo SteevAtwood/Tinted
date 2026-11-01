@@ -4,6 +4,28 @@ What tests cannot prove, because it depends on macOS and on what a person sees. 
 
 Run the app with `cd app && mise exec -- npm run dev`, after building the daemon jar.
 
+## Phase 5
+
+| # | Check | Expected | Result |
+| --- | --- | --- | --- |
+| 1 | Run the app for a few minutes on macOS 26 and copy text in other apps | No macOS prompt, banner, or paste warning about Tinted or Electron reading the clipboard | not run |
+| 2 | Copy the sample below in any app | Within 1 s the pill pulses and a toast says `2 secrets found` with `Clean` | not run |
+| 3 | Press `Clean` on the toast, then paste into a text editor | The placeholders are there, and neither value | not run |
+| 4 | Copy a key from a web page, press `Clean`, and paste into a rich-text field such as a chat input | Only the placeholder, with no formatted copy of the key | not run |
+| 5 | After a Clean, press `Undo` within 30 s, then paste | The original text is back | not run |
+| 6 | Copy a key, then copy something else, then open the panel | No `Clean` on the old row, and the newer text stays untouched | not run |
+| 7 | Copy ordinary code | No toast and no new row | not run |
+| 8 | Pause, copy a key | Nothing happens. On resume, the toast appears | not run |
+| 9 | Turn on `Auto-clean clipboard` in the tray menu, copy the sample below, paste | The key is a placeholder without pressing anything. The password is still there, and the panel still offers to clean it | not run |
+| 10 | Copy something from a password manager | Note what happens. It is scanned like any other text | not run |
+
+Sample to copy, all fake:
+
+```
+AWS_ACCESS_KEY_ID=AKIATINTEDFAKE234567
+password = "q7TINTEDfake!Pw#92xZ"
+```
+
 ## Phase 4
 
 | # | Check | Expected | Result |

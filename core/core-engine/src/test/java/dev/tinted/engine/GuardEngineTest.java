@@ -117,6 +117,66 @@ class GuardEngineTest {
     }
   }
 
+  private static final String WARN_ALL =
+      """
+      [{"match":{"severity":["CRITICAL","HIGH"]},"action":"WARN"}]
+      """;
+
+  @Test
+  void redactAllReplacesWhatThePolicyOnlyWarnsAbout() {
+    GuardEngine engine = engine(policy(WARN_ALL, "{}", "ALLOW", 4096));
+    String text = "key=" + AWS_KEY + "\n";
+
+    Decision warned = check(engine, text);
+    Decision redacted = engine.redactAll(new GuardInput(text, Source.CLIPBOARD, null));
+
+    assertThat(warned.action()).isEqualTo(Action.WARN);
+    assertThat(warned.redactedText()).isEmpty();
+    assertThat(redacted.action()).isEqualTo(Action.REDACT);
+    assertThat(redacted(redacted)).matches("key=\\[\\[TINT:AWS_ACCESS_KEY_ID:[0-9a-f]{6}]]\n");
+  }
+
+  @Test
+  void redactAllAlsoReplacesWarningsLeftByAnOrdinaryRedaction() {
+    String mixed =
+        """
+        [{"match":{"ruleId":["aws-access-key-id"]},"action":"REDACT"},
+         {"match":{"ruleId":["github-pat"]},"action":"WARN"}]
+        """;
+    GuardEngine engine = engine(policy(mixed, "{}", "ALLOW", 4096));
+    String text = AWS_KEY + " " + GITHUB_TOKEN;
+
+    String ordinary = redacted(check(engine, text));
+    String everything = redacted(engine.redactAll(new GuardInput(text, Source.CLIPBOARD, null)));
+
+    assertThat(ordinary.contains(GITHUB_TOKEN)).isTrue();
+    assertThat(everything.contains(GITHUB_TOKEN)).isFalse();
+    assertThat(everything.contains(AWS_KEY)).isFalse();
+  }
+
+  @Test
+  void redactAllLeavesWhatThePolicyAllows() {
+    GuardEngine engine = engine(policy("[]", "{}", "ALLOW", 4096));
+    Decision decision = engine.redactAll(new GuardInput("key=" + AWS_KEY, Source.CLIPBOARD, null));
+
+    assertThat(decision.action()).isEqualTo(Action.ALLOW);
+    assertThat(decision.redactedText()).isEmpty();
+  }
+
+  @Test
+  void redactAllReplacesWhatThePolicyBlocks() {
+    String block =
+        """
+        [{"match":{"severity":["CRITICAL","HIGH"]},"action":"BLOCK"}]
+        """;
+    GuardEngine engine = engine(policy(block, "{}", "ALLOW", 4096));
+
+    Decision decision = engine.redactAll(new GuardInput("key=" + AWS_KEY, Source.CLIPBOARD, null));
+
+    assertThat(decision.action()).isEqualTo(Action.REDACT);
+    assertThat(redacted(decision).contains(AWS_KEY)).isFalse();
+  }
+
   @Test
   void cleanTextIsAllowedWithoutRedactedText() {
     Decision decision = check(DEFAULT, "const answer = 42;\n");

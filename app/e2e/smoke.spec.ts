@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, statSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -22,6 +30,7 @@ interface DaemonFile {
 }
 
 const AWS_KEY = 'AKIATINTEDFAKE234567';
+const AWS_FIXTURE_KEY = 'TINTEDFAKE';
 
 /** Exists at runtime, but Electron's typings leave it out. */
 interface WithPreferences {
@@ -46,7 +55,8 @@ function environment(extra: Record<string, string> = {}): Record<string, string>
       env[name] = value;
     }
   }
-  return { ...env, TINTED_DEV_HOME: home, ...extra };
+  // The in-memory clipboard, so a run on a developer's machine leaves what they copied alone.
+  return { ...env, TINTED_DEV_HOME: home, TINTED_DEV_FAKE_CLIPBOARD: '1', ...extra };
 }
 
 const data = () => dataDir(home, process.platform, process.env);
@@ -56,8 +66,10 @@ function readDaemon(): DaemonFile {
   return JSON.parse(readFileSync(daemonFile(), 'utf8')) as DaemonFile;
 }
 
-async function launch(): Promise<{ app: ElectronApplication; pill: Page }> {
-  const app = await electron.launch({ args: ['.'], env: environment() });
+async function launch(
+  extra: Record<string, string> = {},
+): Promise<{ app: ElectronApplication; pill: Page }> {
+  const app = await electron.launch({ args: ['.'], env: environment(extra) });
   running = app;
   const pill = await pillWindow(app);
   return { app, pill };
@@ -80,7 +92,7 @@ async function check(text: string): Promise<number> {
   const response = await fetch(`http://127.0.0.1:${port}/v1/check`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ text, source: 'CLIPBOARD' }),
+    body: JSON.stringify({ text, source: 'CLI' }),
   });
   return response.status;
 }
@@ -349,15 +361,14 @@ test('shows a finding in the feed with metadata only, and writes no value', asyn
   await expect(status(pill)).toContainText('Protected', { timeout: 15_000 });
   await expect.poll(() => check(`key=${AWS_KEY}`), { timeout: 5000 }).toBe(200);
 
-  await expect(status(pill)).toContainText('1 hidden', { timeout: 5000 });
   await pill.locator('.pill').click();
   const row = pill.locator('.row').first();
-  await expect(row).toContainText('AWS access key');
+  await expect(row).toContainText('AWS access key', { timeout: 5000 });
   await expect(row).toContainText('×1');
-  await expect(row).toContainText('clipboard');
+  await expect(row).toContainText('cli');
   await expect(row).toHaveAttribute('data-action', 'redact');
   await expect(pill.locator('.subheader')).toContainText('rules · clipboard');
-  await expect(pill.locator('.today')).toContainText('Today: 1 hidden');
+  await expect(pill.locator('.today')).toContainText('Today: 0 hidden');
 
   const page = await pill.evaluate(() => document.documentElement.outerHTML);
   expect(page.includes(AWS_KEY)).toBe(false);
@@ -376,6 +387,236 @@ test('a hotkey that cannot be registered is reported and does not stop the app',
 
   await expect(status(pill)).toContainText('Protected', { timeout: 15_000 });
   await expect(pill.locator('.pill .hint')).toBeHidden();
+});
+
+/** What the app's in-memory clipboard holds. The value stays in the test and is never printed. */
+function setClipboard(app: ElectronApplication, text: string): Promise<void> {
+  return app.evaluate((_electron, value) => {
+    (globalThis as unknown as { __tintedClipboard: { text: string } }).__tintedClipboard.text =
+      value;
+  }, text);
+}
+
+function clipboardText(app: ElectronApplication): Promise<string> {
+  return app.evaluate(
+    () => (globalThis as unknown as { __tintedClipboard: { text: string } }).__tintedClipboard.text,
+  );
+}
+
+async function coreCounter(name: string): Promise<number> {
+  const { port, token } = readDaemon();
+  const response = await fetch(`http://127.0.0.1:${port}/v1/status`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body = (await response.json()) as { counters: Record<string, number> };
+  return body.counters[name] ?? -1;
+}
+
+const FIXTURES = join(__dirname, '..', '..', 'fixtures');
+const FIXTURE_WITH_AWS_KEY = readFileSync(
+  join(FIXTURES, 'true-positives', 'aws-access-key-id-env-file.env'),
+  'utf8',
+);
+
+test('a copied key gets a row in under 1 s, and Clean leaves only the placeholder', async () => {
+  const { app, pill } = await launch();
+  await expect(status(pill)).toContainText('Protected', { timeout: 15_000 });
+  await expect.poll(() => coreCounter('checks'), { timeout: 5000 }).toBe(0);
+
+  // Class loading on the first check is not what the target measures.
+  await setClipboard(app, 'warm up');
+  await expect.poll(() => coreCounter('checks'), { timeout: 3000 }).toBe(1);
+
+  const copiedAt = Date.now();
+  await setClipboard(app, FIXTURE_WITH_AWS_KEY);
+  await expect(pill.locator('.row').first()).toBeAttached({ timeout: 1000 });
+  expect(Date.now() - copiedAt).toBeLessThan(1000);
+  const toast = pill.locator('.toast');
+  await expect(toast).toContainText('AWS access key found');
+  await expect(status(pill)).not.toContainText('hidden');
+
+  await toast.locator('.toast-action').click();
+  await expect(toast).toContainText('AWS access key hidden');
+  await expect(status(pill)).toContainText('1 hidden');
+
+  const cleaned = await clipboardText(app);
+  expect(cleaned.includes('[[TINT:AWS_ACCESS_KEY_ID:')).toBe(true);
+  expect(cleaned.includes(AWS_FIXTURE_KEY)).toBe(false);
+
+  // It holds no secret now, so it must not come back as a new finding.
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  expect(await coreCounter('checks')).toBe(2);
+
+  await pill.locator('.toast-text').click();
+  const row = pill.locator('.row').first();
+  await expect(row).toContainText('Cleaned');
+  await expect(row.locator('.placeholder')).toContainText('[[TINT:AWS_ACCESS_KEY_ID:');
+  const page = await pill.evaluate(() => document.documentElement.outerHTML);
+  expect(page.includes(AWS_FIXTURE_KEY)).toBe(false);
+});
+
+test('Undo restores the original, and it can be cleaned again', async () => {
+  const { app, pill } = await launch();
+  await expect(status(pill)).toContainText('Protected', { timeout: 15_000 });
+  await expect.poll(() => coreCounter('checks'), { timeout: 5000 }).toBe(0);
+  await setClipboard(app, FIXTURE_WITH_AWS_KEY);
+  const action = pill.locator('.toast .toast-action');
+  await expect(action).toHaveText('Clean', { timeout: 2000 });
+  await action.click();
+  await expect(action).toHaveText('Undo');
+
+  await action.click();
+
+  await expect(action).toHaveText('Clean');
+  expect((await clipboardText(app)) === FIXTURE_WITH_AWS_KEY).toBe(true);
+  await expect(status(pill)).not.toContainText('hidden');
+  await action.click();
+  await expect(action).toHaveText('Undo');
+  expect((await clipboardText(app)).includes(AWS_FIXTURE_KEY)).toBe(false);
+});
+
+test('Keep leaves the text and stops offering to clean it', async () => {
+  const { app, pill } = await launch();
+  await expect(status(pill)).toContainText('Protected', { timeout: 15_000 });
+  await expect.poll(() => coreCounter('checks'), { timeout: 5000 }).toBe(0);
+  await setClipboard(app, FIXTURE_WITH_AWS_KEY);
+  await expect(pill.locator('.toast')).toBeVisible({ timeout: 2000 });
+  await pill.locator('.pill').click();
+  const row = pill.locator('.row').first();
+
+  await row.getByRole('button', { name: 'Keep' }).click();
+
+  await expect(row.getByRole('button', { name: 'Clean clipboard' })).toBeHidden();
+  expect((await clipboardText(app)) === FIXTURE_WITH_AWS_KEY).toBe(true);
+});
+
+test('Clean also works on what the policy only warns about', async () => {
+  const { app, pill } = await launch();
+  await expect(status(pill)).toContainText('Protected', { timeout: 15_000 });
+  await expect.poll(() => coreCounter('checks'), { timeout: 5000 }).toBe(0);
+  const text = 'password = "q7TINTEDfake!Pw#92xZ"';
+  await setClipboard(app, text);
+  await expect(pill.locator('.toast')).toBeVisible({ timeout: 2000 });
+  await pill.locator('.pill').click();
+  const row = pill.locator('.row').first();
+  await expect(row).toHaveAttribute('data-action', 'warn');
+
+  await row.getByRole('button', { name: 'Clean clipboard' }).click();
+
+  await expect(row).toContainText('Cleaned');
+  expect((await clipboardText(app)).includes('q7TINTEDfake')).toBe(false);
+});
+
+test('auto-clean leaves a warning in the clipboard and does not call it hidden', async () => {
+  mkdirSync(data(), { recursive: true, mode: 0o700 });
+  writeFileSync(join(data(), 'settings.json'), JSON.stringify({ autoClean: true }));
+  const { app, pill } = await launch();
+  await expect(status(pill)).toContainText('Protected', { timeout: 15_000 });
+  await expect.poll(() => coreCounter('checks'), { timeout: 5000 }).toBe(0);
+
+  await setClipboard(app, `key=${AWS_KEY}\npassword = "q7TINTEDfake!Pw#92xZ"`);
+
+  await expect(status(pill)).toContainText('1 hidden', { timeout: 2000 });
+  const text = await clipboardText(app);
+  expect(text.includes(AWS_KEY)).toBe(false);
+  expect(text.includes('q7TINTEDfake')).toBe(true);
+  await pill.locator('.pill').click();
+  const warned = pill.locator('.row[data-action="warn"]');
+  await expect(warned).toContainText('Not changed');
+  await warned.getByRole('button', { name: 'Clean clipboard' }).click();
+  await expect(warned).toContainText('Cleaned');
+  expect((await clipboardText(app)).includes('q7TINTEDfake')).toBe(false);
+});
+
+test('a toast appears for every new secret, after an old one has gone', async () => {
+  const { app, pill } = await launch();
+  await expect(status(pill)).toContainText('Protected', { timeout: 15_000 });
+  await expect.poll(() => coreCounter('checks'), { timeout: 5000 }).toBe(0);
+  const toast = pill.locator('.toast');
+
+  await setClipboard(app, `one=${AWS_KEY}`);
+  await expect(toast).toBeVisible({ timeout: 2000 });
+  await expect(toast).toBeHidden({ timeout: 8000 });
+  await setClipboard(app, 'plain text');
+  await expect.poll(() => coreCounter('checks'), { timeout: 3000 }).toBe(2);
+
+  await setClipboard(app, 'token: ghp_TINTEDFAKE0123456789qwertyuiopasdfgh');
+
+  await expect(toast).toContainText('GitHub token found', { timeout: 2000 });
+});
+
+test('auto-clean replaces the secret without asking, when turned on', async () => {
+  mkdirSync(data(), { recursive: true, mode: 0o700 });
+  writeFileSync(join(data(), 'settings.json'), JSON.stringify({ autoClean: true }));
+  const { app, pill } = await launch();
+  await expect(status(pill)).toContainText('Protected', { timeout: 15_000 });
+  await expect.poll(() => coreCounter('checks'), { timeout: 5000 }).toBe(0);
+
+  await setClipboard(app, FIXTURE_WITH_AWS_KEY);
+
+  await expect(pill.locator('.toast')).toContainText('hidden', { timeout: 2000 });
+  expect((await clipboardText(app)).includes(AWS_FIXTURE_KEY)).toBe(false);
+});
+
+test('benign code from the false-positive fixtures produces no rows', async () => {
+  const { app, pill } = await launch();
+  await expect(status(pill)).toContainText('Protected', { timeout: 15_000 });
+  await expect.poll(() => coreCounter('checks'), { timeout: 5000 }).toBe(0);
+  test.setTimeout(180_000);
+  const files = readdirSync(join(FIXTURES, 'false-positives'))
+    .filter((file) => !file.startsWith('.'))
+    .sort();
+  expect(files.length).toBeGreaterThan(20);
+
+  let checks = 0;
+  for (const file of files) {
+    await setClipboard(app, readFileSync(join(FIXTURES, 'false-positives', file), 'utf8'));
+    checks += 1;
+    await expect.poll(() => coreCounter('checks'), { timeout: 3000 }).toBe(checks);
+  }
+
+  expect(await coreCounter('findings')).toBe(0);
+  await pill.locator('.pill').click();
+  await expect(pill.locator('.row')).toHaveCount(0);
+  await expect(pill.locator('.empty')).toBeVisible();
+});
+
+test('nothing reaches the core while paused, by its own counters', async () => {
+  const { app, pill } = await launch();
+  await expect(status(pill)).toContainText('Protected', { timeout: 15_000 });
+  await expect.poll(() => coreCounter('checks'), { timeout: 5000 }).toBe(0);
+  await pill.locator('.pill').click();
+  await pill.locator('.panel .toggle').click();
+  await expect(pill.locator('.panel')).toHaveAttribute('data-state', 'off');
+  await pill.keyboard.press('Escape');
+
+  await setClipboard(app, FIXTURE_WITH_AWS_KEY);
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+
+  expect(await coreCounter('checks')).toBe(0);
+  await expect(pill.locator('.toast')).toBeHidden();
+
+  // What was copied during the pause gets checked on resume, instead of slipping through.
+  await pill.locator('.pill').click();
+  await pill.locator('.panel .toggle').click();
+  await pill.keyboard.press('Escape');
+  await expect(pill.locator('.toast')).toContainText('AWS access key found', { timeout: 2000 });
+});
+
+// Overwrites the real clipboard, so only where nobody is using it.
+test('the real clipboard: pbcopy, Clean, pbpaste', async () => {
+  test.skip(process.platform !== 'darwin' || !process.env['CI'], 'CI on macOS only');
+  const { pill } = await launch({ TINTED_DEV_FAKE_CLIPBOARD: '0' });
+  await expect(status(pill)).toContainText('Protected', { timeout: 15_000 });
+  execFileSync('pbcopy', { input: FIXTURE_WITH_AWS_KEY });
+
+  await expect(pill.locator('.toast')).toContainText('AWS access key found', { timeout: 3000 });
+  await pill.locator('.toast .toast-action').click();
+  await expect(pill.locator('.toast')).toContainText('hidden');
+
+  const pasted = execFileSync('pbpaste').toString();
+  expect(pasted.includes('[[TINT:AWS_ACCESS_KEY_ID:')).toBe(true);
+  expect(pasted.includes(AWS_FIXTURE_KEY)).toBe(false);
 });
 
 function isAlive(pid: number): boolean {

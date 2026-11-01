@@ -12,6 +12,7 @@ const MODEL: TrayMenuModel = {
   hotkeyFailed: false,
   showPill: true,
   edgeGlow: 'flash',
+  autoClean: false,
 };
 
 function actions() {
@@ -19,6 +20,7 @@ function actions() {
     toggleMode: vi.fn(),
     setShowPill: vi.fn(),
     setEdgeGlow: vi.fn(),
+    setAutoClean: vi.fn(),
     openAuditLog: vi.fn(),
     openPreferences: vi.fn(),
     quit: vi.fn(),
@@ -69,6 +71,14 @@ describe('tray menu', () => {
     find(submenu, 'Always').click?.();
 
     expect(handlers.setEdgeGlow).toHaveBeenCalledWith('persistent');
+  });
+
+  it('flips auto-clean', () => {
+    const handlers = actions();
+
+    find(buildTrayMenu(MODEL, handlers), 'Auto-clean clipboard').click?.();
+
+    expect(handlers.setAutoClean).toHaveBeenCalledWith(true);
   });
 
   it('flips the pill and quits', () => {

@@ -1,9 +1,11 @@
-import type { ErrorReason } from '../shared/ipc';
+import type { ErrorReason, RowAction } from '../shared/ipc';
 import type { DaemonInfo } from './daemonFile';
 import type { AuditEvent } from './protectionState';
 import type { Mode } from './settings';
 
 const REQUEST_TIMEOUT_MS = 1000;
+/** The daemon's scan deadline is 200 ms plus 1 ms per 1024 chars. This outlasts it, so it can say so. */
+const SCAN_MARGIN_MS = 1200;
 /** One event can list every finding of a large input, so this is far above a typical frame. */
 const MAX_SSE_BUFFER_CHARS = 16 * 1024 * 1024;
 
@@ -15,6 +17,7 @@ export class CoreRequestError extends Error {
     readonly endpoint: string,
     readonly reason: ErrorReason,
     problem: string,
+    readonly status: number | null = null,
   ) {
     super(`${endpoint}: ${problem}`);
   }
@@ -32,11 +35,29 @@ export interface Status {
   maxInputBytes: number;
 }
 
+export interface CheckedFinding {
+  ruleId: string;
+  fingerprint: string;
+  action: 'ALLOW' | RowAction;
+}
+
+/** Holds {@code redactedText}, the user's text. It stays in main and is dropped after use. */
+export interface CheckResult {
+  action: 'ALLOW' | RowAction;
+  findings: CheckedFinding[];
+  redactedText: string | null;
+  /** The core was paused and scanned nothing, which is not the same as finding nothing. */
+  skipped: boolean;
+}
+
 export interface CoreClient {
   health(): Promise<Health>;
   status(): Promise<Status>;
   ruleNames(): Promise<Record<string, string>>;
   setMode(mode: Mode): Promise<Status>;
+  check(text: string): Promise<CheckResult>;
+  /** Replaces everything above ALLOW, because the user pressed Clean. */
+  redact(text: string): Promise<CheckResult>;
   shutdown(): Promise<void>;
   /** Resolves when the stream ends. Rejects when it breaks. Abort the signal to stop it. */
   streamEvents(signal: AbortSignal, onEvent: (event: AuditEvent) => void): Promise<void>;
@@ -69,6 +90,39 @@ function parseStatus(value: unknown, endpoint: string): Status {
   return { mode: parseMode(v['mode'], endpoint), policyId, ruleCount, maxInputBytes };
 }
 
+function isAction(value: unknown): value is CheckResult['action'] {
+  return value === 'ALLOW' || value === 'WARN' || value === 'REDACT' || value === 'BLOCK';
+}
+
+function parseCheckResult(value: unknown, endpoint: string): CheckResult {
+  const v = record(value, endpoint);
+  const { action, findings, redactedText } = v;
+  if (
+    !isAction(action) ||
+    !Array.isArray(findings) ||
+    (redactedText !== undefined && typeof redactedText !== 'string')
+  ) {
+    throw new CoreRequestError(endpoint, 'timeout', 'unexpected check shape');
+  }
+  const parsed = (findings as unknown[]).map((finding) => {
+    const f = record(finding, endpoint);
+    if (
+      typeof f['ruleId'] !== 'string' ||
+      typeof f['fingerprint'] !== 'string' ||
+      !isAction(f['action'])
+    ) {
+      throw new CoreRequestError(endpoint, 'timeout', 'unexpected finding shape');
+    }
+    return { ruleId: f['ruleId'], fingerprint: f['fingerprint'], action: f['action'] };
+  });
+  return {
+    action,
+    findings: parsed,
+    redactedText: redactedText ?? null,
+    skipped: v['skipped'] === true,
+  };
+}
+
 /** Null for anything that is not a usable event, so a bad frame costs one row and not the stream. */
 export function parseAuditEvent(value: unknown): AuditEvent | null {
   if (typeof value !== 'object' || value === null) {
@@ -90,11 +144,11 @@ export function parseAuditEvent(value: unknown): AuditEvent | null {
     if (typeof finding !== 'object' || finding === null) {
       return null;
     }
-    const { ruleId, fingerprint } = finding as Record<string, unknown>;
-    if (typeof ruleId !== 'string' || typeof fingerprint !== 'string') {
+    const { ruleId, fingerprint, action: findingAction } = finding as Record<string, unknown>;
+    if (typeof ruleId !== 'string' || typeof fingerprint !== 'string' || !isAction(findingAction)) {
       return null;
     }
-    parsed.push({ ruleId, fingerprint });
+    parsed.push({ ruleId, fingerprint, action: findingAction });
   }
   return { id, timestamp, source, action, findings: parsed };
 }
@@ -140,22 +194,34 @@ export function createCoreClient(info: DaemonInfo): CoreClient {
   const base = `http://127.0.0.1:${info.port}`;
   const headers = { Authorization: `Bearer ${info.token}` };
 
-  async function request(endpoint: string, init: RequestInit = {}): Promise<unknown> {
+  async function request(
+    endpoint: string,
+    init: RequestInit = {},
+    timeoutMs = REQUEST_TIMEOUT_MS,
+  ): Promise<unknown> {
     try {
       const response = await fetch(base + endpoint, {
         ...init,
         headers: { ...headers, ...init.headers },
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       if (!response.ok) {
         await response.body?.cancel();
         const reason = response.status === 503 ? 'timeout' : 'offline';
-        throw new CoreRequestError(endpoint, reason, `status ${response.status}`);
+        throw new CoreRequestError(endpoint, reason, `status ${response.status}`, response.status);
       }
       return (await response.json()) as unknown;
     } catch (error) {
       throw failure(endpoint, error);
     }
+  }
+
+  function scan(endpoint: string, text: string): Promise<unknown> {
+    return request(
+      endpoint,
+      { method: 'POST', body: JSON.stringify({ text, source: 'CLIPBOARD' }) },
+      SCAN_MARGIN_MS + Math.ceil(text.length / 1024),
+    );
   }
 
   return {
@@ -181,6 +247,12 @@ export function createCoreClient(info: DaemonInfo): CoreClient {
         }
       }
       return names;
+    },
+    async check(text) {
+      return parseCheckResult(await scan('/v1/check', text), '/v1/check');
+    },
+    async redact(text) {
+      return parseCheckResult(await scan('/v1/redact', text), '/v1/redact');
     },
     async setMode(mode) {
       const value = await request('/v1/mode', {

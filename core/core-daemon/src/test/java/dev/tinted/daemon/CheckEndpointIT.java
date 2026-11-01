@@ -7,6 +7,7 @@ import dev.tinted.engine.GuardEngine;
 import dev.tinted.engine.InputTooLargeException;
 import dev.tinted.engine.model.Action;
 import dev.tinted.engine.model.Decision;
+import dev.tinted.engine.policy.Policy;
 import java.io.ByteArrayInputStream;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -60,6 +61,71 @@ class CheckEndpointIT {
     }
   }
 
+  private static final String GITHUB_TOKEN = "ghp_TINTEDFAKE0123456789qwertyuiopasdfgh";
+
+  private static final String KEY_REDACT_TOKEN_WARN =
+      """
+      [{"match":{"ruleId":["aws-access-key-id"]},"action":"REDACT"},
+       {"match":{"ruleId":["github-pat"]},"action":"WARN"}]
+      """;
+
+  @Test
+  void eachFindingCarriesItsOwnAction() throws Exception {
+    Policy policy = TestDaemon.policy(KEY_REDACT_TOKEN_WARN, "{}", 4096);
+    try (TestDaemon daemon = TestDaemon.real(dir, policy)) {
+      JsonNode body = json(daemon.check(AWS_KEY + " " + GITHUB_TOKEN));
+
+      assertThat(body.get("action").asText()).isEqualTo("REDACT");
+      assertThat(body.get("findings").findValuesAsText("action")).containsExactly("REDACT", "WARN");
+    }
+  }
+
+  private static String redactBody(String text) {
+    return TestDaemon.JSON
+        .createObjectNode()
+        .put("text", text)
+        .put("source", "CLIPBOARD")
+        .toString();
+  }
+
+  @Test
+  void redactReplacesWarningsTooAndAddsNoEvent() throws Exception {
+    Policy policy = TestDaemon.policy(KEY_REDACT_TOKEN_WARN, "{}", 4096);
+    try (TestDaemon daemon = TestDaemon.real(dir, policy)) {
+      String text = AWS_KEY + " " + GITHUB_TOKEN;
+
+      JsonNode body = json(daemon.post("/v1/redact", redactBody(text)));
+
+      String redacted = body.get("redactedText").asText();
+      assertThat(body.get("action").asText()).isEqualTo("REDACT");
+      assertThat(redacted.contains(AWS_KEY)).isFalse();
+      assertThat(redacted.contains(GITHUB_TOKEN)).isFalse();
+      assertThat(daemon.logDir.resolve("audit.jsonl")).doesNotExist();
+      assertThat(daemon.counter("redactions")).isEqualTo(1);
+      assertThat(daemon.counter("checks")).isZero();
+    }
+  }
+
+  @Test
+  void redactWorksWhilePaused() throws Exception {
+    try (TestDaemon daemon = TestDaemon.real(dir)) {
+      daemon.post("/v1/mode", "{\"mode\":\"OFF\"}");
+
+      JsonNode body = json(daemon.post("/v1/redact", redactBody("key=" + AWS_KEY)));
+
+      assertThat(body.get("redactedText").asText().contains(AWS_KEY)).isFalse();
+    }
+  }
+
+  @Test
+  void redactRefusesTheSameBadInputAsCheck() throws Exception {
+    try (TestDaemon daemon = TestDaemon.real(dir, TestDaemon.policy(ALL_REDACT, "{}", 16))) {
+      assertThat(daemon.post("/v1/redact", "not json").statusCode()).isEqualTo(400);
+      assertThat(daemon.post("/v1/redact", redactBody("x".repeat(17))).statusCode()).isEqualTo(413);
+      assertThat(daemon.send(daemon.request("/v1/redact").GET()).statusCode()).isEqualTo(401);
+    }
+  }
+
   @Test
   void cleanTextIsAllowedWithoutRedactedText() throws Exception {
     try (TestDaemon daemon = TestDaemon.real(dir)) {
@@ -68,6 +134,7 @@ class CheckEndpointIT {
       assertThat(body.get("action").asText()).isEqualTo("ALLOW");
       assertThat(body.get("findings")).isEmpty();
       assertThat(body.has("redactedText")).isFalse();
+      assertThat(body.has("skipped")).isFalse();
     }
   }
 
@@ -218,6 +285,7 @@ class CheckEndpointIT {
 
       assertThat(body.get("action").asText()).isEqualTo("ALLOW");
       assertThat(body.get("findings")).isEmpty();
+      assertThat(body.get("skipped").asBoolean()).isTrue();
       assertThat(calls).hasValue(1);
       assertThat(daemon.counter("skippedOff")).isEqualTo(1);
       assertThat(daemon.counter("checks")).isEqualTo(2);

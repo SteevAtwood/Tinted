@@ -7,6 +7,7 @@ import dev.tinted.engine.model.Finding;
 import dev.tinted.engine.model.Severity;
 import dev.tinted.engine.model.Source;
 import java.util.List;
+import java.util.function.Function;
 
 /** JSON bodies of the API. Responses are built field by field, never from a whole engine type. */
 final class ApiTypes {
@@ -26,7 +27,13 @@ final class ApiTypes {
   record ModeRequest(Mode mode) {}
 
   record FindingBody(
-      String ruleId, String category, Severity severity, int start, int end, String fingerprint) {}
+      String ruleId,
+      String category,
+      Severity severity,
+      int start,
+      int end,
+      String fingerprint,
+      Action action) {}
 
   @JsonInclude(JsonInclude.Include.NON_NULL)
   record CheckResponse(
@@ -34,19 +41,26 @@ final class ApiTypes {
       List<FindingBody> findings,
       String redactedText,
       String policyId,
-      long durationNanos) {
-    static CheckResponse of(Decision decision) {
-      return new CheckResponse(
-          decision.action(),
-          decision.findings().stream().map(CheckResponse::body).toList(),
-          decision.redactedText().orElse(null),
-          decision.policyId(),
-          decision.durationNanos());
+      long durationNanos,
+      Boolean skipped) {
+    static CheckResponse of(Decision decision, Function<Finding, Action> actionFor) {
+      return of(decision, actionFor, false);
     }
 
-    private static FindingBody body(Finding f) {
+    static CheckResponse of(
+        Decision decision, Function<Finding, Action> actionFor, boolean skipped) {
+      return new CheckResponse(
+          decision.action(),
+          decision.findings().stream().map(f -> body(f, actionFor.apply(f))).toList(),
+          decision.redactedText().orElse(null),
+          decision.policyId(),
+          decision.durationNanos(),
+          skipped ? Boolean.TRUE : null);
+    }
+
+    private static FindingBody body(Finding f, Action action) {
       return new FindingBody(
-          f.ruleId(), f.category(), f.severity(), f.start(), f.end(), f.fingerprint());
+          f.ruleId(), f.category(), f.severity(), f.start(), f.end(), f.fingerprint(), action);
     }
 
     @Override

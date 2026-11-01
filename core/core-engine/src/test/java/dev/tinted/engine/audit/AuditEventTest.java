@@ -20,7 +20,7 @@ class AuditEventTest {
     assertThat(names(AuditEvent.class))
         .containsExactly("id", "timestamp", "source", "action", "findings", "durationMicros");
     assertThat(names(AuditEvent.AuditFinding.class))
-        .containsExactly("ruleId", "category", "severity", "fingerprint");
+        .containsExactly("ruleId", "category", "severity", "fingerprint", "action");
   }
 
   @Test
@@ -34,7 +34,8 @@ class AuditEventTest {
             2_500,
             0);
 
-    AuditEvent event = AuditEvent.of(7, Instant.EPOCH, Source.CLIPBOARD, decision);
+    AuditEvent event =
+        AuditEvent.of(7, Instant.EPOCH, Source.CLIPBOARD, decision, f -> Action.WARN);
 
     assertThat(event)
         .isEqualTo(
@@ -45,7 +46,7 @@ class AuditEventTest {
                 Action.REDACT,
                 List.of(
                     new AuditEvent.AuditFinding(
-                        "rule", "category", Severity.HIGH, "0123456789abcdef")),
+                        "rule", "category", Severity.HIGH, "0123456789abcdef", Action.WARN)),
                 2));
   }
 

@@ -53,6 +53,8 @@ So a `WARN` rule can never hide a `REDACT` one, and no part of either value stay
 | `REDACT` | present | Findings with action `REDACT` are replaced. Findings with action `WARN` in the same text stay as they are. |
 | `BLOCK` | absent | The text must not be used. `tinted scan --redact` prints nothing. |
 
+The policy decides what happens unasked. When the user presses Clean, the daemon's `/v1/redact` replaces everything above `ALLOW` in that text, including `WARN` and `BLOCK` findings, because that is the user's choice for this one text.
+
 ## Placeholders
 
 ```

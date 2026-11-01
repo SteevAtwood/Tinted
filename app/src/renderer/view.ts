@@ -32,6 +32,12 @@ export function formatAge(ms: number): string {
   return t('time.days', { n: Math.floor(ms / DAY) });
 }
 
+const ERROR_COPY = {
+  offline: 'error.offline',
+  timeout: 'error.timeout',
+  clipboard: 'error.clipboard',
+} as const;
+
 export interface PillView {
   state: Snapshot['protection']['kind'];
   label: string;
@@ -67,7 +73,7 @@ export function pillView(snapshot: Snapshot, now: number): PillView {
       return {
         state: 'error',
         label: t('state.error'),
-        meta: t(protection.reason === 'timeout' ? 'error.timeout' : 'error.offline'),
+        meta: t(ERROR_COPY[protection.reason]),
         hint: '',
         showRetry: true,
         toggleLabel: t('action.pause'),
@@ -102,6 +108,22 @@ export interface RowView {
   source: string;
   age: string;
   outcome: string;
+  placeholder: string | null;
+  canClean: boolean;
+  canUndo: boolean;
+}
+
+function outcomeOf(row: FeedRow): string {
+  switch (row.status) {
+    case 'found':
+      return t('row.warnOnly');
+    case 'cleaned':
+      return t('row.cleaned');
+    case 'autoCleaned':
+      return t('row.autoCleaned');
+    default:
+      return assertNever(row.status);
+  }
 }
 
 export function rowView(row: FeedRow, now: number): RowView {
@@ -112,13 +134,43 @@ export function rowView(row: FeedRow, now: number): RowView {
     count: `×${row.count}`,
     source: row.source,
     age: formatAge(now - row.at),
-    // Nothing cleans the clipboard before the sensor arrives, so nothing else would be true yet.
-    outcome: t('row.warnOnly'),
+    outcome: outcomeOf(row),
+    placeholder: row.status === 'cleaned' ? row.placeholder : null,
+    canClean: row.canClean,
+    canUndo: row.canUndo,
   };
 }
 
-/** What VoiceOver says for the newest finding, and the words it may use. */
+export interface ToastView {
+  seq: number;
+  text: string;
+  action: 'clean' | 'undo';
+  actionLabel: string;
+}
+
+export function toastView(snapshot: Snapshot): ToastView | null {
+  const { toast } = snapshot;
+  if (!toast) {
+    return null;
+  }
+  const found = toast.kind === 'found';
+  const many = toast.count > 1;
+  const key = found
+    ? many
+      ? 'toast.foundMany'
+      : 'toast.found'
+    : many
+      ? 'toast.hiddenMany'
+      : 'toast.hidden';
+  return {
+    seq: toast.seq,
+    text: t(key, { ruleName: toast.ruleName, n: toast.count }),
+    action: found ? 'clean' : 'undo',
+    actionLabel: t(found ? 'action.cleanShort' : 'action.undo'),
+  };
+}
+
+/** What VoiceOver says: the same words as the toast, so it never holds more than the screen. */
 export function announcement(snapshot: Snapshot): string {
-  const newest = snapshot.feed[0];
-  return newest ? t('announce.finding', { ruleName: newest.ruleName }) : '';
+  return toastView(snapshot)?.text ?? '';
 }

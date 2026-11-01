@@ -153,7 +153,7 @@ The pill follows the system appearance (dark/light). State colors stay the same 
   2. **Shield icon** 14 px (SF-Symbol-like line icon; ship as inline SVG).
   3. **State label** `--tint-fs-md`, weight 600: `Protected` / `Paused` / `Not protected`.
   4. **Meta** `--tint-fs-sm`, `--tint-text-muted`, separated by `·`:
-     ON → `N hidden` (findings this session, hidden if 0);
+     ON → `N hidden` (secrets cleaned this session, hidden if 0);
      OFF → time paused (`12 min`);
      ERROR → reason (`core offline` / `core not responding`).
   5. **Hotkey hint** `--tint-fs-xs`, `--tint-text-faint`, monospace, e.g. `⌘⇧E`.
@@ -224,9 +224,10 @@ The pill follows the system appearance (dark/light). State colors stay the same 
     BLOCK → `--tint-error`).
   - Line 1: human rule name + `×N` (weight 600) · source chip · relative time.
   - Line 2 (muted): outcome text; placeholder shown in `--tint-font-mono` — **never the value**.
-  - Actions (text buttons, `--tint-fs-sm`): `Clean clipboard`, `Undo` (restores the previous
-    clipboard; available 30 s; original kept only in main-process memory for that window,
-    then zeroed), `Allow this` (allowlist by fingerprint, confirm inline).
+  - Actions (text buttons, `--tint-fs-sm`): `Clean clipboard`, `Keep`, `Undo` (restores the previous
+    clipboard; available 30 s; original kept only in main-process memory for that window, then the
+    reference is dropped, since JavaScript strings cannot be erased), `Allow this` (allowlist by
+    fingerprint, confirm inline).
 - Empty state: shield icon 28 px faint + `Nothing caught yet. Copy away.`
 - Footer: today's totals, `Open audit log` (opens `audit.jsonl` folder in Finder).
 - The panel window becomes `focusable: true` only while expanded (so buttons and `Esc` work),
@@ -284,9 +285,10 @@ with `--tint-ease-out`, holds 200 ms, fades to 0 (flash) or to 0.45 (persistent)
 Optional refinement: animate a light gradient travelling around the border once
 (conic-gradient mask rotating 0→360° in 900 ms). Skip under reduced motion.
 
-**Toast row**: a mini row (pill width, 32 px) slides down from under the pill
-(translateY −8 → 0, opacity 0 → 1, 240 ms), text `AWS key hidden · Undo`, auto-dismiss 6 s,
-hover pauses the timer. Clicking it opens the Panel scrolled to that row.
+**Toast row**: a mini row (32 px) slides down from under the pill
+(translateY −8 → 0, opacity 0 → 1, 240 ms), auto-dismiss 6 s, hover pauses the timer. It reads
+`AWS access key found · Clean` while the secret is in the clipboard, so one click cleans it, then
+`AWS access key hidden · Undo`. Clicking its text opens the Panel.
 
 All motion: disable under `prefers-reduced-motion: reduce` → state changes are instant,
 no pulses, edge glow just appears/disappears.
@@ -361,14 +363,20 @@ UI language: English for v1 (strings in `app/src/renderer/i18n/en.json`, ready f
 | error.timeout | core not responding |
 | action.retry | Retry |
 | action.clean | Clean clipboard |
+| action.cleanShort | Clean |
+| action.keep | Keep |
 | action.undo | Undo |
 | action.allow | Allow this |
 | action.pause | Pause |
 | action.resume | Resume |
-| row.cleaned | Cleaned · {placeholder} |
+| row.cleaned | Cleaned · (the placeholder follows, in `--tint-font-mono`) |
 | row.autoCleaned | Clipboard cleaned automatically |
 | row.warnOnly | Not changed |
-| toast.hidden | {ruleName} hidden · Undo |
+| toast.found | {ruleName} found |
+| toast.foundMany | {n} secrets found |
+| toast.hidden | {ruleName} hidden |
+| toast.hiddenMany | {n} secrets hidden |
+| error.clipboard | cannot read clipboard |
 | empty.feed | Nothing caught yet. Copy away. |
 | footer.today | Today: {hidden} hidden · {warnings} warnings |
 | reminder.paused | Protection paused for {duration} |

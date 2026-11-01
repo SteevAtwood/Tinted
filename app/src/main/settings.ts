@@ -11,6 +11,8 @@ export interface Settings {
   edgeGlow: EdgeGlow;
   showPill: boolean;
   pausedReminder: boolean;
+  /** Replace secrets without asking. Off by default: Tinted offers, and the user chooses. */
+  autoClean: boolean;
   /** Horizontal offset from the centered position, by display id. */
   pillOffsets: Record<string, number>;
 }
@@ -21,6 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
   edgeGlow: 'flash',
   showPill: true,
   pausedReminder: true,
+  autoClean: false,
   pillOffsets: {},
 };
 
@@ -60,6 +63,7 @@ export function parseSettings(value: unknown): Settings {
       typeof v['pausedReminder'] === 'boolean'
         ? v['pausedReminder']
         : DEFAULT_SETTINGS.pausedReminder,
+    autoClean: typeof v['autoClean'] === 'boolean' ? v['autoClean'] : DEFAULT_SETTINGS.autoClean,
     pillOffsets: parseOffsets(v['pillOffsets']),
   };
 }
