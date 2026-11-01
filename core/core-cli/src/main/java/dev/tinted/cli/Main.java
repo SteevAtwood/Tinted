@@ -10,6 +10,9 @@ import dev.tinted.engine.redaction.SaltStore;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
@@ -34,8 +37,7 @@ public final class Main {
   private Main() {}
 
   public static void main(String[] args) {
-    Path salt = AppDirs.dataDir().resolve("salt");
-    System.exit(run(args, System.in, System.out, System.err, salt));
+    System.exit(run(args, System.in, System.out, System.err, null));
   }
 
   static int run(String[] args, InputStream in, PrintStream out, PrintStream err, Path saltFile) {
@@ -49,11 +51,15 @@ public final class Main {
         err.println("input is larger than " + MAX_INPUT_BYTES + " bytes");
         return EXIT_ERROR;
       }
-      String text = new String(bytes, StandardCharsets.UTF_8);
-      Fingerprinter fingerprinter = new Fingerprinter(SaltStore.loadOrCreate(saltFile));
+      String text = decode(bytes);
+      Path salt = saltFile != null ? saltFile : AppDirs.dataDir().resolve("salt");
+      Fingerprinter fingerprinter = new Fingerprinter(SaltStore.loadOrCreate(salt));
       List<Finding> findings = new DetectionPipeline(RuleSet.bundled(), fingerprinter).scan(text);
       print(findings, text, out);
       return findings.isEmpty() ? EXIT_CLEAN : EXIT_FINDINGS;
+    } catch (CharacterCodingException e) {
+      err.println("input is not UTF-8 text");
+      return EXIT_ERROR;
     } catch (IOException e) {
       err.println("cannot read input");
       return EXIT_ERROR;
@@ -61,7 +67,30 @@ public final class Main {
       // These messages are written to name a rule or a path, never content.
       err.println(e.getMessage());
       return EXIT_ERROR;
+    } catch (RuntimeException | OutOfMemoryError | StackOverflowError e) {
+      // Exit 1 means findings, so nothing unexpected may fall through to the JVM default. The
+      // class name is enough: these messages were not written with scanned text in mind.
+      err.println("scan failed: " + e.getClass().getSimpleName());
+      return EXIT_ERROR;
     }
+  }
+
+  /**
+   * Lossy decoding would turn UTF-16 or binary input into text that scans clean, and BOM-less
+   * UTF-16 is even valid UTF-8, so malformed input and NUL bytes are errors instead.
+   */
+  private static String decode(byte[] bytes) throws CharacterCodingException {
+    String text =
+        StandardCharsets.UTF_8
+            .newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(bytes))
+            .toString();
+    if (text.indexOf('\0') >= 0) {
+      throw new java.nio.charset.MalformedInputException(1);
+    }
+    return text;
   }
 
   private static void print(List<Finding> findings, String text, PrintStream out) {

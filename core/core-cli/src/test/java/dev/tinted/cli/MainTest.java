@@ -81,6 +81,27 @@ class MainTest {
   }
 
   @Test
+  void utf16InputIsAnErrorRatherThanClean() {
+    assertThat(run(AWS_KEY.getBytes(StandardCharsets.UTF_16), "scan")).isEqualTo(Main.EXIT_ERROR);
+    out.reset();
+    err.reset();
+    assertThat(run(AWS_KEY.getBytes(StandardCharsets.UTF_16LE), "scan")).isEqualTo(Main.EXIT_ERROR);
+    assertThat(stderr()).contains("not UTF-8");
+  }
+
+  @Test
+  void unusableSaltIsAnErrorThatNamesOnlyThePath() throws Exception {
+    scan(AWS_KEY);
+    out.reset();
+    err.reset();
+    Files.write(salt, new byte[4]);
+
+    assertThat(scan(AWS_KEY)).isEqualTo(Main.EXIT_ERROR);
+    assertThat(stderr()).contains("wrong size");
+    assertThat(stderr().contains(AWS_KEY)).as("stderr holds the value").isFalse();
+  }
+
+  @Test
   void unknownCommandPrintsUsage() {
     assertThat(run(new byte[0], "nope")).isEqualTo(Main.EXIT_ERROR);
     assertThat(stderr()).contains("usage: tinted scan");
