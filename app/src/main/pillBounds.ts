@@ -7,10 +7,10 @@ export interface Rect {
 
 /**
  * Tight windows, per docs/DESIGN.md §9: each is larger than what it shows only so the ring, glow, and
- * shadow are not clipped. The content sits 12 px below the top of the work area; the renderer applies
+ * shadow are not clipped, and the pill's has room for the toast below it. The content sits 12 px below the top of the work area; the renderer applies
  * that offset. The panel is 360 x at most 440 px.
  */
-export const PILL_WINDOW_SIZE = { width: 392, height: 76 } as const;
+export const PILL_WINDOW_SIZE = { width: 392, height: 124 } as const;
 export const PANEL_WINDOW_SIZE = { width: 392, height: 476 } as const;
 
 interface Size {

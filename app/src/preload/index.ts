@@ -17,6 +17,9 @@ const api: TintedApi = {
   openAuditLog: () => ipcRenderer.send(Channel.openAuditLog),
   drag: (deltaX) => ipcRenderer.send(Channel.drag, deltaX),
   dragEnd: () => ipcRenderer.send(Channel.dragEnd),
+  clean: () => ipcRenderer.send(Channel.clean),
+  keep: () => ipcRenderer.send(Channel.keep),
+  undo: () => ipcRenderer.send(Channel.undo),
   onSnapshot: (listener) => subscribe<Snapshot>(Channel.snapshot, listener),
   onEdge: (listener) => subscribe<EdgeCommand>(Channel.edge, listener),
 };

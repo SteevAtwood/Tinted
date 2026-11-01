@@ -15,6 +15,8 @@ import {
 } from 'electron';
 import { Channel } from '../shared/ipc';
 import { AppController } from './appController';
+import { electronClipboard, memoryClipboard } from './clipboardPort';
+import { ClipboardSensor } from './clipboardSensor';
 import { createCoreClient } from './coreClient';
 import { CoreProcess } from './coreProcess';
 import { spawnCore } from './coreSpawn';
@@ -84,6 +86,7 @@ function start(): void {
     toggleMode: () => controller.toggleMode(),
     setShowPill: (show) => controller.setShowPill(show),
     setEdgeGlow: (glow) => controller.setEdgeGlow(glow),
+    setAutoClean: (autoClean) => controller.setAutoClean(autoClean),
     openAuditLog,
     openPreferences,
     quit: () => app.quit(),
@@ -103,6 +106,7 @@ function start(): void {
         hotkeyFailed: !hotkeyRegistered,
         showPill: current.showPill,
         edgeGlow: current.edgeGlow,
+        autoClean: current.autoClean,
       });
     },
     playEdge: (command) => edges.play(command),
@@ -119,6 +123,17 @@ function start(): void {
     hotkeyFailed: !hotkeyRegistered,
     showPill: settings.showPill,
     edgeGlow: settings.edgeGlow,
+    autoClean: settings.autoClean,
+  });
+
+  const fakeClipboard = !app.isPackaged && process.env['TINTED_DEV_FAKE_CLIPBOARD'] === '1';
+  const sensor = new ClipboardSensor({
+    clipboard: fakeClipboard ? memoryClipboard() : electronClipboard,
+    client: () => controller.coreClient,
+    isActive: () => controller.sensorActive,
+    maxInputBytes: () => controller.current.maxInputBytes,
+    autoClean: () => controller.currentSettings.autoClean,
+    events: controller.sensorEvents,
   });
 
   const core = new CoreProcess(
@@ -167,6 +182,21 @@ function start(): void {
       pill.dragBy(deltaX);
     }
   });
+  ipcMain.on(Channel.clean, (event) => {
+    if (trusted(event)) {
+      void sensor.clean();
+    }
+  });
+  ipcMain.on(Channel.keep, (event) => {
+    if (trusted(event)) {
+      sensor.keep();
+    }
+  });
+  ipcMain.on(Channel.undo, (event) => {
+    if (trusted(event)) {
+      void sensor.restore();
+    }
+  });
   ipcMain.on(Channel.dragEnd, (event) => {
     if (trusted(event)) {
       pill.dragEnd();
@@ -184,6 +214,7 @@ function start(): void {
     }
     event.preventDefault();
     quitting = true;
+    sensor.stop();
     controller.dispose();
     void core.shutdown().finally(() => {
       allowWindowsToClose();
@@ -192,6 +223,7 @@ function start(): void {
   });
 
   core.start();
+  sensor.start();
 }
 
 function registerHotkey(accelerator: string, onPress: () => void): boolean {

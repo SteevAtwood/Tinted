@@ -22,7 +22,7 @@ function audit(
     timestamp: '2026-11-01T12:00:00Z',
     source: 'CLIPBOARD',
     action,
-    findings: fingerprints.map((fingerprint) => ({ ruleId, fingerprint })),
+    findings: fingerprints.map((fingerprint) => ({ ruleId, fingerprint, action })),
   };
 }
 
@@ -66,7 +66,7 @@ describe('protection state', () => {
 });
 
 describe('feed', () => {
-  it('adds a row for a REDACT event with the short rule name', () => {
+  it('adds a row for a REDACT finding with the short rule name, and no count yet', () => {
     const named = transition(up(), { type: 'rules', names: { 'aws-access-key-id': 'AWS key' } });
 
     const state = transition(named, { type: 'audit', event: audit('REDACT'), at: T0 });
@@ -79,9 +79,13 @@ describe('feed', () => {
         action: 'REDACT',
         source: 'clipboard',
         at: T0,
+        status: 'found',
+        placeholder: null,
+        canClean: false,
+        canUndo: false,
       },
     ]);
-    expect(view(state).hidden).toBe(1);
+    expect(view(state).hidden).toBe(0);
     expect(view(state).pulse).toEqual({ seq: 1, level: 'finding' });
   });
 
@@ -94,17 +98,33 @@ describe('feed', () => {
     expect(view(named).feed[0]?.ruleName).toBe('AWS key');
   });
 
-  it('ignores ALLOW events and events without findings', () => {
+  it('ignores ALLOW findings and events without findings', () => {
     const start = up();
 
     expect(transition(start, { type: 'audit', event: audit('ALLOW'), at: T0 })).toBe(start);
     expect(transition(start, { type: 'audit', event: audit('REDACT', []), at: T0 })).toBe(start);
   });
 
-  it('counts WARN as a warning, with its own pulse, and not as hidden', () => {
+  it('gives each finding of a mixed text its own action', () => {
+    const event: AuditEvent = {
+      ...audit('REDACT'),
+      findings: [
+        { ruleId: 'key', fingerprint: 'a', action: 'REDACT' },
+        { ruleId: 'password', fingerprint: 'b', action: 'WARN' },
+        { ruleId: 'low', fingerprint: 'c', action: 'ALLOW' },
+      ],
+    };
+
+    const state = transition(up(), { type: 'audit', event, at: T0 });
+
+    expect(view(state).feed.map((row) => row.action)).toEqual(['WARN', 'REDACT']);
+    expect(view(state).today).toMatchObject({ hidden: 0, warnings: 1 });
+    expect(view(state).pulse?.level).toBe('finding');
+  });
+
+  it('counts WARN as a warning, with its own pulse', () => {
     const state = transition(up(), { type: 'audit', event: audit('WARN'), at: T0 });
 
-    expect(view(state).hidden).toBe(0);
     expect(view(state).today).toMatchObject({ hidden: 0, warnings: 1 });
     expect(view(state).pulse?.level).toBe('warn');
   });
@@ -117,7 +137,6 @@ describe('feed', () => {
     const feed = view(state).feed;
     expect(feed).toHaveLength(2);
     expect(feed[0]).toMatchObject({ id: 'row-1', count: 2, at: T0 + 60_000 });
-    expect(view(state).hidden).toBe(3);
   });
 
   it('starts a new row after the 60 s window', () => {
@@ -143,11 +162,113 @@ describe('feed', () => {
     expect(view(state).feed).toHaveLength(50);
     expect(view(state).feed[0]?.at).toBe(T0 + 59);
   });
+});
+
+describe('clipboard', () => {
+  const FINDING = { ruleId: 'aws-access-key-id', fingerprint: 'abcdef0123456789' };
+  const withRow = () =>
+    transition(up(), {
+      type: 'audit',
+      event: audit('REDACT', [FINDING.fingerprint]),
+      at: T0,
+    });
+  const found = (state = withRow()) =>
+    transition(state, { type: 'clipboard-findings', findings: [FINDING] });
+  const cleaned = (state = found(), auto = false) =>
+    transition(state, { type: 'clipboard-cleaned', findings: [FINDING], auto, at: T0 });
+
+  it('offers Clean on the row of a secret in the clipboard, with a toast', () => {
+    const snapshot = view(found());
+
+    expect(snapshot.feed[0]).toMatchObject({ canClean: true, canUndo: false, status: 'found' });
+    expect(snapshot.toast).toMatchObject({ kind: 'found', count: 1 });
+  });
+
+  it('marks the row whichever arrives first, the event or the finding', () => {
+    const findingFirst = transition(up(), { type: 'clipboard-findings', findings: [FINDING] });
+    const state = transition(findingFirst, {
+      type: 'audit',
+      event: audit('REDACT', [FINDING.fingerprint]),
+      at: T0,
+    });
+
+    expect(view(state).feed[0]?.canClean).toBe(true);
+  });
+
+  it('stops offering Clean once the clipboard moved on, and drops the toast', () => {
+    const snapshot = view(transition(found(), { type: 'clipboard-settled' }));
+
+    expect(snapshot.feed[0]?.canClean).toBe(false);
+    expect(snapshot.toast).toBeNull();
+  });
+
+  it('after a clean: counts it, shows the placeholder, and offers Undo', () => {
+    const snapshot = view(cleaned());
+
+    expect(snapshot.hidden).toBe(1);
+    expect(snapshot.today).toMatchObject({ hidden: 1 });
+    expect(snapshot.feed[0]).toMatchObject({
+      status: 'cleaned',
+      placeholder: '[[TINT:AWS_ACCESS_KEY_ID:abcdef]]',
+      canClean: false,
+      canUndo: true,
+    });
+    expect(snapshot.toast).toMatchObject({ kind: 'hidden' });
+  });
+
+  it('tells a clean done automatically apart', () => {
+    expect(view(cleaned(found(), true)).feed[0]?.status).toBe('autoCleaned');
+  });
+
+  it('after undo: back to found, uncounted, and Clean again', () => {
+    const snapshot = view(transition(cleaned(), { type: 'clipboard-undone', findings: [FINDING] }));
+
+    expect(snapshot.hidden).toBe(0);
+    expect(snapshot.feed[0]).toMatchObject({
+      status: 'found',
+      placeholder: null,
+      canClean: true,
+      canUndo: false,
+    });
+  });
+
+  it('stops offering Undo when the window ends, and keeps the count', () => {
+    const snapshot = view(transition(cleaned(), { type: 'undo-expired' }));
+
+    expect(snapshot.feed[0]?.canUndo).toBe(false);
+    expect(snapshot.hidden).toBe(1);
+    expect(snapshot.toast).toBeNull();
+  });
+
+  it('a secret copied again is found again, not still cleaned', () => {
+    const snapshot = view(found(cleaned()));
+
+    expect(snapshot.feed[0]).toMatchObject({ status: 'found', canClean: true, canUndo: false });
+  });
+
+  it('names how many secrets a toast is about', () => {
+    const named = transition(up(), { type: 'rules', names: { r: 'Short name' } });
+
+    const state = transition(named, {
+      type: 'clipboard-findings',
+      findings: [
+        { ruleId: 'r', fingerprint: 'a' },
+        { ruleId: 'r', fingerprint: 'b' },
+      ],
+    });
+
+    expect(view(state).toast).toMatchObject({ ruleName: 'Short name', count: 2 });
+  });
 
   it('starts the totals of a new day at zero but keeps the session count', () => {
     const nextDay = new Date(2026, 10, 2, 9, 0, 0).getTime();
-    let state = transition(up(), { type: 'audit', event: audit('REDACT', ['a']), at: T0 });
-    state = transition(state, { type: 'audit', event: audit('REDACT', ['b']), at: nextDay });
+    let state = cleaned();
+    state = transition(state, {
+      type: 'clipboard-cleaned',
+      findings: [{ ...FINDING, fingerprint: 'other' }],
+      auto: false,
+      at: nextDay,
+    });
 
     expect(view(state).today).toMatchObject({ hidden: 1, warnings: 0 });
     expect(view(state).hidden).toBe(2);
@@ -168,15 +289,20 @@ describe('snapshot', () => {
       'protection',
       'pulse',
       'ruleCount',
+      'toast',
       'today',
     ]);
     expect(Object.keys(snapshot.feed[0] ?? {}).sort()).toEqual([
       'action',
       'at',
+      'canClean',
+      'canUndo',
       'count',
       'id',
+      'placeholder',
       'ruleName',
       'source',
+      'status',
     ]);
   });
 });

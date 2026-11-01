@@ -11,6 +11,9 @@ export const Channel = {
   openAuditLog: 'tinted:open-audit-log',
   drag: 'tinted:drag',
   dragEnd: 'tinted:drag-end',
+  clean: 'tinted:clean',
+  keep: 'tinted:keep',
+  undo: 'tinted:undo',
 } as const;
 
 export type ErrorReason = 'offline' | 'timeout';
@@ -27,13 +30,27 @@ export interface FeedRow {
   action: RowAction;
   source: string;
   at: number;
+  status: RowStatus;
+  /** Built from the rule id and fingerprint, so it is safe to show. Null until cleaned. */
+  placeholder: string | null;
+  canClean: boolean;
+  canUndo: boolean;
 }
+
+export type RowStatus = 'found' | 'cleaned' | 'autoCleaned';
 
 export type PulseLevel = 'finding' | 'warn' | 'reminder';
 
 export interface Pulse {
   seq: number;
   level: PulseLevel;
+}
+
+export interface Toast {
+  seq: number;
+  kind: 'found' | 'hidden';
+  ruleName: string;
+  count: number;
 }
 
 export interface Snapshot {
@@ -46,6 +63,7 @@ export interface Snapshot {
   today: { day: string; hidden: number; warnings: number };
   expanded: boolean;
   pulse: Pulse | null;
+  toast: Toast | null;
 }
 
 export type EdgeState = 'on' | 'error';
@@ -66,6 +84,9 @@ export interface TintedApi {
   openAuditLog(): void;
   drag(deltaX: number): void;
   dragEnd(): void;
+  clean(): void;
+  keep(): void;
+  undo(): void;
   onSnapshot(listener: (snapshot: Snapshot) => void): () => void;
   onEdge(listener: (command: EdgeCommand) => void): () => void;
 }

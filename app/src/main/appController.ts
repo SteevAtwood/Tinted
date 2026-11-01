@@ -1,4 +1,5 @@
 import type { EdgeCommand, ErrorReason, Snapshot } from '../shared/ipc';
+import type { SensorEvents } from './clipboardSensor';
 import type { CoreClient, Health } from './coreClient';
 import { CoreRequestError } from './coreClient';
 import { edgeForChange, edgeForFinding, edgeForSetting } from './edgeEffects';
@@ -119,7 +120,12 @@ export class AppController {
     this.coreInfoLoading = true;
     try {
       const [status, names] = await Promise.all([client.status(), client.ruleNames()]);
-      this.dispatch({ type: 'policy', policyId: status.policyId, ruleCount: status.ruleCount });
+      this.dispatch({
+        type: 'policy',
+        policyId: status.policyId,
+        ruleCount: status.ruleCount,
+        maxInputBytes: status.maxInputBytes,
+      });
       this.dispatch({ type: 'rules', names });
       this.coreInfoLoaded = true;
     } catch (error) {
@@ -194,6 +200,31 @@ export class AppController {
     if (this.state.mode === 'OFF' && this.settings.pausedReminder) {
       this.reminder = setTimeout(() => this.dispatch({ type: 'reminder' }), PAUSED_REMINDER_MS);
     }
+  }
+
+  /** What the clipboard sensor asks of the rest of the app. */
+  get coreClient(): CoreClient | null {
+    return this.client;
+  }
+
+  get sensorActive(): boolean {
+    return this.state.core.up && this.state.mode === 'ON';
+  }
+
+  /** The sensor's news, turned into state. Findings arrive here and rows from the event stream. */
+  readonly sensorEvents: SensorEvents = {
+    onFindings: (findings) => this.dispatch({ type: 'clipboard-findings', findings }),
+    onSettled: () => this.dispatch({ type: 'clipboard-settled' }),
+    onCleaned: (findings, auto) =>
+      this.dispatch({ type: 'clipboard-cleaned', findings, auto, at: this.deps.now() }),
+    onUndone: (findings) => this.dispatch({ type: 'clipboard-undone', findings }),
+    onUndoExpired: () => this.dispatch({ type: 'undo-expired' }),
+    onCheckFailed: (reason) => this.dispatch({ type: 'core-lost', reason }),
+  };
+
+  setAutoClean(autoClean: boolean): void {
+    this.updateSettings({ autoClean });
+    this.deps.render(this.state, this.snapshot());
   }
 
   setExpanded(expanded: boolean): void {
