@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tinted Mockup</title>
+<style>
+:root{
+  --tint-glass-bg:rgba(22,24,30,.58);--tint-glass-bg-expanded:rgba(22,24,30,.74);
+  --tint-glass-border:rgba(255,255,255,.14);--tint-glass-highlight:rgba(255,255,255,.08);
+  --tint-shadow:0 8px 32px rgba(0,0,0,.35);
+  --tint-text:rgba(255,255,255,.92);--tint-text-muted:rgba(255,255,255,.58);--tint-text-faint:rgba(255,255,255,.38);
+  --tint-on:#3B82F6;--tint-on-glow:rgba(59,130,246,.55);--tint-on-glow-soft:rgba(59,130,246,.22);
+  --tint-off:#8B8F98;--tint-error:#EF4444;--tint-error-glow:rgba(239,68,68,.6);--tint-error-glow-soft:rgba(239,68,68,.25);
+  --tint-finding:#93C5FD;--tint-warn:#F59E0B;
+  --tint-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;
+  --tint-mono:"SF Mono",ui-monospace,"JetBrains Mono",Menlo,monospace;
+  --page-bg:#0b0d12;--page-text:#e6e8ee;--page-muted:#9aa0ab;
+}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--page-bg:#eef0f4;--page-text:#14161b;--page-muted:#5b616c}}
+:root[data-theme="light"]{--page-bg:#eef0f4;--page-text:#14161b;--page-muted:#5b616c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page-bg);color:var(--page-text);font-family:var(--tint-font);padding:32px 16px 64px}
+h1{font-size:22px;margin:0 0 4px;font-weight:650;letter-spacing:-.01em}
+.lead{color:var(--page-muted);margin:0 0 28px;font-size:14px;max-width:720px;line-height:1.5}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--page-muted);margin:36px 0 12px;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:20px;max-width:1240px}
+/* fake desktop */
+.screen{position:relative;height:300px;border-radius:14px;overflow:hidden;
+  background:
+    radial-gradient(120% 90% at 15% 10%,#2b3a67 0%,transparent 55%),
+    radial-gradient(90% 80% at 90% 90%,#5a2d4f 0%,transparent 55%),
+    linear-gradient(160deg,#141826,#0e1018);
+  box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 10px 30px rgba(0,0,0,.25)}
+.screen.tall{height:560px}
+.menubar{height:24px;background:rgba(20,22,28,.55);backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:0 12px;font-size:12px;color:rgba(255,255,255,.8)}
+.tray{width:16px;height:16px}
+.term{position:absolute;left:6%;right:6%;top:64px;bottom:22px;border-radius:10px;background:rgba(14,15,20,.92);border:1px solid rgba(255,255,255,.06);padding:30px 16px 12px;font-family:var(--tint-mono);font-size:12px;line-height:1.7;color:#b9c0cc;overflow:hidden}
+.term:before{content:"";position:absolute;top:10px;left:12px;width:44px;height:10px;background:
+  radial-gradient(circle at 5px 5px,#ff5f57 4px,transparent 4.5px),radial-gradient(circle at 22px 5px,#febc2e 4px,transparent 4.5px),radial-gradient(circle at 39px 5px,#28c840 4px,transparent 4.5px)}
+.term .p{color:#7dd3fc}.term .k{color:#c4b5fd}.term .ph{color:#93c5fd}
+/* edge glow */
+.edge{position:absolute;inset:0;pointer-events:none;border-radius:14px}
+.edge.on{box-shadow:inset 0 0 0 1.5px rgba(96,165,250,.55),inset 0 0 28px 2px rgba(59,130,246,.30)}
+.edge.error{box-shadow:inset 0 0 0 1.5px rgba(248,113,113,.75),inset 0 0 30px 3px rgba(239,68,68,.38)}
+.edge.flash{box-shadow:inset 0 0 0 2px rgba(147,197,253,.85),inset 0 0 40px 6px rgba(59,130,246,.45)}
+/* pill */
+.pill-wrap{position:absolute;top:36px;left:50%;transform:translateX(-50%);z-index:3;display:flex;flex-direction:column;align-items:center;gap:6px;width:max-content;max-width:92%}
+.pill{height:36px;min-width:200px;max-width:320px;padding:0 14px;display:flex;align-items:center;gap:9px;
+  background:var(--tint-glass-bg);border:1px solid var(--tint-glass-border);border-radius:18px;color:var(--tint-text);
+  backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);
+  box-shadow:inset 0 1px 0 var(--tint-glass-highlight),var(--tint-shadow),0 0 0 1px var(--ring,transparent),0 0 18px var(--glow,transparent);
+  font-size:13px;white-space:nowrap}
+.pill[data-state=on]{--ring:var(--tint-on-glow);--glow:var(--tint-on-glow-soft);--dot:var(--tint-on)}
+.pill[data-state=off]{--ring:transparent;--glow:transparent;--dot:var(--tint-off)}
+.pill[data-state=error]{--ring:var(--tint-error-glow);--glow:var(--tint-error-glow-soft);--dot:var(--tint-error)}
+.pill[data-state=finding]{--ring:rgba(147,197,253,.85);--glow:rgba(59,130,246,.55);--dot:var(--tint-finding);box-shadow:inset 0 1px 0 var(--tint-glass-highlight),var(--tint-shadow),0 0 0 1px var(--ring),0 0 32px var(--glow)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dot);box-shadow:0 0 0 2px color-mix(in srgb,var(--dot) 35%,transparent),0 0 8px var(--dot);flex:none}
+.pill[data-state=off] .dot{box-shadow:0 0 0 2px rgba(139,143,152,.3)}
+.pill[data-state=on] .dot{animation:breathe 3s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.6}}
+@media (prefers-reduced-motion:reduce){.pill .dot{animation:none!important}}
+.shield{width:14px;height:14px;flex:none;color:var(--dot)}
+.label{font-weight:600}
+.meta{color:var(--tint-text-muted);font-size:12px}
+.kbd{margin-left:auto;padding-left:10px;color:var(--tint-text-faint);font-family:var(--tint-mono);font-size:11px}
+.btn{margin-left:auto;padding-left:10px;color:var(--tint-error-strong,#F87171);font-size:12px;font-weight:600;background:none;border:0;cursor:pointer;font-family:inherit}
+/* toast */
+.toast{height:32px;padding:0 12px;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--tint-text);
+  background:var(--tint-glass-bg);border:1px solid var(--tint-glass-border);border-radius:12px;backdrop-filter:blur(24px);box-shadow:var(--tint-shadow)}
+.toast b{font-weight:600}.toast a{color:#93C5FD;text-decoration:none;font-weight:600;margin-left:6px}
+/* panel */
+.panel{width:360px;max-width:100%;background:var(--tint-glass-bg-expanded);border:1px solid var(--tint-glass-border);border-radius:16px;
+  backdrop-filter:blur(24px) saturate(160%);box-shadow:inset 0 1px 0 var(--tint-glass-highlight),var(--tint-shadow),0 0 0 1px var(--tint-on-glow),0 0 18px var(--tint-on-glow-soft);color:var(--tint-text);font-size:13px;overflow:hidden}
+.ph-head{display:flex;align-items:center;gap:9px;padding:12px 14px 2px}
+.ph-head .sp{margin-left:auto;display:flex;gap:12px;color:var(--tint-text-muted);font-size:12px}
+.sub{padding:0 14px 10px;color:var(--tint-text-faint);font-size:11.5px;border-bottom:1px solid rgba(255,255,255,.07)}
+.feed{padding:8px;display:flex;flex-direction:column;gap:6px}
+.row{position:relative;padding:8px 10px 8px 14px;border-radius:10px;background:rgba(255,255,255,.045)}
+.row:before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:3px;background:var(--bar,var(--tint-on))}
+.row.warn{--bar:var(--tint-warn)}
+.r1{display:flex;align-items:center;gap:6px}.r1 b{font-weight:600}
+.chip{font-size:10.5px;padding:1px 6px;border-radius:6px;background:rgba(255,255,255,.08);color:var(--tint-text-muted);margin-left:auto}
+.time{font-size:11px;color:var(--tint-text-faint)}
+.r2{color:var(--tint-text-muted);font-size:12px;margin-top:3px}
+.mono{font-family:var(--tint-mono);font-size:11px;color:#93C5FD}
+.acts{display:flex;justify-content:flex-end;gap:14px;margin-top:4px}
+.acts a{font-size:12px;color:#93C5FD;text-decoration:none;font-weight:600}
+.foot{display:flex;justify-content:space-between;padding:10px 14px;border-top:1px solid rgba(255,255,255,.07);color:var(--tint-text-faint);font-size:11.5px}
+.foot a{color:var(--tint-text-muted);text-decoration:none}
+.cap{font-size:13px;color:var(--page-muted);margin:8px 2px 0;line-height:1.45}
+.cap b{color:var(--page-text);font-weight:600}
+.tokens{display:flex;flex-wrap:wrap;gap:10px;max-width:1240px}
+.tok{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--page-muted);font-family:var(--tint-mono)}
+.sw{width:22px;height:22px;border-radius:6px;border:1px solid rgba(127,127,127,.25)}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="shield" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 3l7 3v5.5c0 4.4-3 8.1-7 9.5-4-1.4-7-5.1-7-9.5V6l7-3z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4"/></symbol>
+  <symbol id="shield-x" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 3l7 3v5.5c0 4.4-3 8.1-7 9.5-4-1.4-7-5.1-7-9.5V6l7-3z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 8v5M12 16v.5"/></symbol>
+</svg>
+
+<h1>Tinted — visual reference</h1>
+<p class="lead">A glass pill floats over the screen, and its color shows the state. Blue: protected. Grey: paused. Red: not protected. The thin edge glow is the "screen protector" layer. Fake desktops below; every secret shown is a placeholder.</p>
+
+<h2>Pill states</h2>
+<div class="grid">
+  <div>
+    <div class="screen">
+      <div class="menubar"><svg class="tray" style="color:#60A5FA"><use href="#shield"/></svg><span>Mon 22:14</span></div>
+      <div class="edge on"></div>
+      <div class="pill-wrap"><div class="pill" data-state="on"><span class="dot"></span><svg class="shield"><use href="#shield"/></svg><span class="label">Protected</span><span class="meta">· 3 hidden</span><span class="kbd">⌘⇧E</span></div></div>
+      <div class="term"><span class="p">~/api $</span> claude<br>&gt; fix the retry logic in client.ts<br><span style="color:#6b7280">● Reading src/client.ts…</span></div>
+    </div>
+    <p class="cap"><b>ON</b> has a blue ring, a soft glow and a breathing dot. Edge glow is shown in "persistent" mode.</p>
+  </div>
+  <div>
+    <div class="screen">
+      <div class="menubar"><svg class="tray" style="color:#8B8F98"><use href="#shield"/></svg><span>Mon 22:14</span></div>
+      <div class="pill-wrap"><div class="pill" data-state="off"><span class="dot"></span><svg class="shield"><use href="#shield"/></svg><span class="label">Paused</span><span class="meta">· 12 min</span><span class="kbd">⌘⇧E</span></div></div>
+      <div class="term"><span class="p">~/api $</span> claude<br>&gt; _</div>
+    </div>
+    <p class="cap"><b>OFF</b> is grey, with no glow and no edge light. The meta text shows how long protection has been paused.</p>
+  </div>
+  <div>
+    <div class="screen">
+      <div class="menubar"><svg class="tray" style="color:#F87171"><use href="#shield-x"/></svg><span>Mon 22:14</span></div>
+      <div class="edge error"></div>
+      <div class="pill-wrap"><div class="pill" data-state="error"><span class="dot"></span><svg class="shield"><use href="#shield-x"/></svg><span class="label">Not protected</span><span class="meta">· core offline</span><button class="btn">Retry</button></div></div>
+      <div class="term"><span class="p">~/api $</span> claude<br>&gt; _</div>
+    </div>
+    <p class="cap"><b>ERROR</b> shows a red ring and a persistent red edge glow in every edge-glow mode except "off". It must be impossible to miss.</p>
+  </div>
+  <div>
+    <div class="screen">
+      <div class="menubar"><svg class="tray" style="color:#60A5FA"><use href="#shield"/></svg><span>Mon 22:14</span></div>
+      <div class="edge flash"></div>
+      <div class="pill-wrap">
+        <div class="pill" data-state="finding"><span class="dot"></span><svg class="shield"><use href="#shield"/></svg><span class="label">Protected</span><span class="meta">· 4 hidden</span><span class="kbd">⌘⇧E</span></div>
+        <div class="toast"><b>AWS access key</b> hidden from clipboard <a href="#">Undo</a></div>
+      </div>
+      <div class="term"><span class="p">~/api $</span> claude<br>&gt; why does this fail? AWS_ACCESS_KEY_ID=<span class="ph">[[TINT:AWS_ACCESS_KEY_ID:7f3a9c]]</span><br>&nbsp;&nbsp;region=eu-west-1</div>
+    </div>
+    <p class="cap"><b>FINDING</b> is a single 600 ms pulse in light blue plus an edge flash. A toast slides out with Undo, and the pasted text holds only the placeholder.</p>
+  </div>
+</div>
+
+<h2>Expanded panel</h2>
+<div class="grid">
+  <div>
+    <div class="screen tall">
+      <div class="menubar"><svg class="tray" style="color:#60A5FA"><use href="#shield"/></svg><span>Mon 22:14</span></div>
+      <div class="edge on"></div>
+      <div class="pill-wrap">
+        <div class="panel">
+          <div class="ph-head"><span class="dot" style="--dot:var(--tint-on)"></span><svg class="shield" style="color:var(--tint-on)"><use href="#shield"/></svg><span class="label">Protected</span><span class="sp"><span>⏸ Pause</span><span>✕</span></span></div>
+          <div class="sub">Policy: default · 214 rules · clipboard</div>
+          <div class="feed">
+            <div class="row"><div class="r1"><b>AWS access key</b> ×1<span class="chip">clipboard</span><span class="time">now</span></div>
+              <div class="r2">Cleaned · <span class="mono">[[TINT:AWS_ACCESS_KEY_ID:7f3a9c]]</span></div>
+              <div class="acts"><a href="#">Undo</a><a href="#">Allow this</a></div></div>
+            <div class="row"><div class="r1"><b>GitHub token</b> ×2<span class="chip">clipboard</span><span class="time">2m</span></div>
+              <div class="r2">Clipboard cleaned automatically</div></div>
+            <div class="row warn"><div class="r1"><b>Possible password</b> ×1<span class="chip">clipboard</span><span class="time">5m</span></div>
+              <div class="r2">Not changed</div>
+              <div class="acts"><a href="#">Clean clipboard</a></div></div>
+            <div class="row"><div class="r1"><b>Private key</b> ×1<span class="chip">clipboard</span><span class="time">18m</span></div>
+              <div class="r2">Cleaned · <span class="mono">[[TINT:PRIVATE_KEY:a01e44]]</span></div></div>
+          </div>
+          <div class="foot"><span>Today: 4 hidden · 1 warning</span><a href="#">Open audit log</a></div>
+        </div>
+      </div>
+    </div>
+    <p class="cap"><b>Panel</b>: a click on the pill expands it. The feed shows only the type, count, source and placeholder, never the value. Blue bar = redacted, amber bar = warning.</p>
+  </div>
+</div>
+
+<h2>State colors</h2>
+<div class="tokens">
+  <span class="tok"><span class="sw" style="background:#3B82F6"></span>--tint-on #3B82F6</span>
+  <span class="tok"><span class="sw" style="background:#93C5FD"></span>--tint-finding #93C5FD</span>
+  <span class="tok"><span class="sw" style="background:#8B8F98"></span>--tint-off #8B8F98</span>
+  <span class="tok"><span class="sw" style="background:#EF4444"></span>--tint-error #EF4444</span>
+  <span class="tok"><span class="sw" style="background:#F59E0B"></span>--tint-warn #F59E0B</span>
+  <span class="tok"><span class="sw" style="background:rgba(22,24,30,.58)"></span>--tint-glass-bg</span>
+</div>
+</body>
+</html>
