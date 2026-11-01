@@ -3,7 +3,6 @@ package dev.tinted.daemon;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import dev.tinted.engine.AppDirs;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -18,6 +17,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,17 +33,16 @@ class DaemonProcessIT {
   private Path dataDir;
   private Path logDir;
 
+  /** Spelled out, because AppDirs in this JVM would read environment the child does not get. */
   @BeforeEach
   void locateDirectories() {
     Captured.start();
-    String realHome = System.getProperty("user.home");
-    System.setProperty("user.home", home.toString());
-    try {
-      dataDir = AppDirs.dataDir();
-      logDir = AppDirs.logDir();
-    } finally {
-      System.setProperty("user.home", realHome);
-    }
+    boolean mac = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("mac");
+    dataDir =
+        mac
+            ? home.resolve("Library/Application Support/Tinted")
+            : home.resolve(".local/share/tinted");
+    logDir = mac ? home.resolve("Library/Logs/Tinted") : home.resolve(".local/state/tinted");
   }
 
   @AfterEach
@@ -152,6 +151,41 @@ class DaemonProcessIT {
 
     assertThat(exitCode(process)).isEqualTo(Main.EXIT_OK);
     assertThat(dataDir.resolve(DaemonFile.NAME)).doesNotExist();
+  }
+
+  /** A stop that arrives before the file is written must not leave a file for a dead daemon. */
+  @Test
+  void stdinClosedBeforeStartupFinishesLeavesNoDaemonFile() throws Exception {
+    Process process = launch("--exit-on-stdin-eof");
+
+    process.getOutputStream().close();
+
+    assertThat(exitCode(process)).isEqualTo(Main.EXIT_OK);
+    assertThat(dataDir.resolve(DaemonFile.NAME)).doesNotExist();
+  }
+
+  @Test
+  void theAuditLogGoesToTheLogDirectory() throws Exception {
+    launch();
+    JsonNode info = awaitDaemonFile();
+    HttpRequest check =
+        HttpRequest.newBuilder(
+                URI.create("http://127.0.0.1:" + info.get("port").asInt() + "/v1/check"))
+            .header("Authorization", "Bearer " + info.get("token").asText())
+            .POST(
+                HttpRequest.BodyPublishers.ofString(
+                    "{\"text\":\"AKIATINTEDFAKE234567\",\"source\":\"CLIPBOARD\"}"))
+            .build();
+
+    HttpResponse<String> response =
+        HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1)
+            .build()
+            .send(check, HttpResponse.BodyHandlers.ofString());
+
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(Files.getPosixFilePermissions(logDir.resolve("audit.jsonl")))
+        .isEqualTo(PosixFilePermissions.fromString("rw-------"));
   }
 
   @Test

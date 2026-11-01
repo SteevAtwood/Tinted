@@ -70,6 +70,7 @@ public final class Daemon {
   private final ExecutorService requests;
   private final HttpServer server;
   private final DaemonFile.Contents contents;
+  private final Object daemonFileLock = new Object();
   private final AtomicBoolean stopping = new AtomicBoolean();
   private final CountDownLatch stopped = new CountDownLatch(1);
 
@@ -153,7 +154,12 @@ public final class Daemon {
    * register its shutdown hook first: a signal right after the file appears must still remove it.
    */
   public void publish() throws IOException {
-    DaemonFile.write(dataDir, contents);
+    synchronized (daemonFileLock) {
+      // A stop can already have run, and it would not come back to delete this file.
+      if (!stopping.get()) {
+        DaemonFile.write(dataDir, contents);
+      }
+    }
   }
 
   private static String newToken() {
@@ -185,13 +191,29 @@ public final class Daemon {
       server.stop(1);
       requests.shutdownNow();
       checker.close();
-      audit.close();
-      DaemonFile.delete(dataDir);
-    } catch (IOException e) {
-      LOG.log(System.Logger.Level.WARNING, "shutdown failed: " + e.getClass().getName());
+      closeAudit();
+      deleteDaemonFile();
     } finally {
       release();
       stopped.countDown();
+    }
+  }
+
+  private void closeAudit() {
+    try {
+      audit.close();
+    } catch (IOException e) {
+      LOG.log(System.Logger.Level.WARNING, "cannot close the audit log: " + e.getClass().getName());
+    }
+  }
+
+  private void deleteDaemonFile() {
+    try {
+      synchronized (daemonFileLock) {
+        DaemonFile.delete(dataDir);
+      }
+    } catch (IOException e) {
+      LOG.log(System.Logger.Level.WARNING, "cannot delete daemon.json: " + e.getClass().getName());
     }
   }
 
