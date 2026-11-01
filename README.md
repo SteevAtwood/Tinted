@@ -4,7 +4,7 @@ A local screen protector for AI tools. Tinted watches what you copy, and when th
 
 Everything runs on your machine. Tinted sends nothing anywhere: no servers, no accounts, no telemetry.
 
-> **Status: pre-alpha, Phase 2 (policy and redaction).** A command-line tool finds secrets in text with rules based on the gitleaks set and replaces them with placeholders. Nothing protects your clipboard yet, and the app is still an inert pill window. See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) for the roadmap.
+> **Status: pre-alpha, Phase 3 (daemon).** A local daemon and a command-line tool find secrets in text with rules based on the gitleaks set and replace them with placeholders. Nothing protects your clipboard yet, and the app is still an inert pill window. See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) for the roadmap.
 
 ## How it will work
 
@@ -52,6 +52,9 @@ java -jar core/core-cli/target/core-cli.jar scan --redact < some-file
 
 # check a policy file
 java -jar core/core-cli/target/core-cli.jar policy validate policies/default.json
+
+# run the daemon: loopback only, port and token go to daemon.json (owner-only), stops on SIGTERM
+java -jar core/core-daemon/target/core-daemon.jar
 
 # after changing anything in rules/: regenerate the rule file, then rebuild
 java -jar core/core-cli/target/core-cli.jar rules import

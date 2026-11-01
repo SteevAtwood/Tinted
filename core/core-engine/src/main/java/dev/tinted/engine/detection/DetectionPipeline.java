@@ -18,14 +18,19 @@ public final class DetectionPipeline {
   private final Fingerprinter fingerprinter;
 
   public DetectionPipeline(RuleSet rules, Fingerprinter fingerprinter) {
+    this(rules, new RuleDetector(rules), fingerprinter);
+  }
+
+  DetectionPipeline(RuleSet rules, Detector detector, Fingerprinter fingerprinter) {
     this.rules = rules;
-    this.detector = new RuleDetector(rules);
+    this.detector = detector;
     this.fingerprinter = fingerprinter;
   }
 
   public List<Finding> scan(String text) {
     List<Finding> findings = new ArrayList<>();
     for (RawMatch match : detector.detect(text)) {
+      ScanInterruptedException.throwIfInterrupted();
       Rule rule = rules.rule(match.ruleId());
       String secret = text.substring(match.secretStart(), match.secretEnd());
       findings.add(

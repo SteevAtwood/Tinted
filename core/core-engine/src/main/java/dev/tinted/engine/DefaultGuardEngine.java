@@ -2,6 +2,7 @@ package dev.tinted.engine;
 
 import dev.tinted.engine.detection.DetectionPipeline;
 import dev.tinted.engine.detection.RuleSet;
+import dev.tinted.engine.detection.ScanInterruptedException;
 import dev.tinted.engine.model.Action;
 import dev.tinted.engine.model.Decision;
 import dev.tinted.engine.model.Finding;
@@ -15,9 +16,13 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
-/** Stateless after construction and safe to call from many threads. */
+/**
+ * Stateless after construction and safe to call from many threads. Detection, fingerprinting,
+ * allowlisting, and merging check for interruption, so a caller that gave up gets its CPU back. A
+ * single regex match cannot be stopped, and neither can the short redaction step.
+ */
 public final class DefaultGuardEngine implements GuardEngine {
-  private record Scored(Finding finding, Action action) {}
+  record Scored(Finding finding, Action action) {}
 
   /** Which finding names an overlapping group: strongest action, then severity, then length. */
   private static final Comparator<Scored> STRONGEST =
@@ -44,9 +49,13 @@ public final class DefaultGuardEngine implements GuardEngine {
     checkSize(text);
 
     List<Scored> scored = new ArrayList<>();
+    int allowlisted = 0;
     for (Finding finding : pipeline.scan(text)) {
+      ScanInterruptedException.throwIfInterrupted();
       String secret = text.substring(finding.start(), finding.end());
-      if (!policy.allowlisted(finding, secret)) {
+      if (policy.allowlisted(finding, secret)) {
+        allowlisted++;
+      } else {
         scored.add(new Scored(finding, policy.actionFor(finding)));
       }
     }
@@ -69,7 +78,8 @@ public final class DefaultGuardEngine implements GuardEngine {
         resolved.stream().map(Scored::finding).toList(),
         redacted,
         policy.id(),
-        System.nanoTime() - started);
+        System.nanoTime() - started,
+        allowlisted);
   }
 
   private void checkSize(String text) {
@@ -87,7 +97,8 @@ public final class DefaultGuardEngine implements GuardEngine {
    * value also replaces the rest of that value instead of leaving it visible and unreported. An
    * {@code ALLOW} finding touching any of those has nothing to add and is dropped.
    */
-  private List<Scored> resolveOverlaps(List<Scored> scored, String text) {
+  List<Scored> resolveOverlaps(List<Scored> scored, String text) {
+    ScanInterruptedException.throwIfInterrupted();
     List<Scored> byStart = new ArrayList<>(scored);
     byStart.sort(Comparator.comparingInt(s -> s.finding().start()));
 
@@ -95,6 +106,7 @@ public final class DefaultGuardEngine implements GuardEngine {
     List<Scored> group = new ArrayList<>();
     int groupEnd = -1;
     for (Scored candidate : byStart) {
+      ScanInterruptedException.throwIfInterrupted();
       if (candidate.action() == Action.ALLOW) {
         continue;
       }
@@ -117,6 +129,7 @@ public final class DefaultGuardEngine implements GuardEngine {
     int groupEnd = -1;
     int next = 0;
     for (Scored candidate : byStart) {
+      ScanInterruptedException.throwIfInterrupted();
       if (candidate.action() != Action.ALLOW) {
         continue;
       }

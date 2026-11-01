@@ -1,0 +1,77 @@
+package dev.tinted.daemon;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import dev.tinted.engine.model.Action;
+import dev.tinted.engine.model.Decision;
+import dev.tinted.engine.model.Finding;
+import dev.tinted.engine.model.Severity;
+import dev.tinted.engine.model.Source;
+import java.util.List;
+
+/** JSON bodies of the API. Responses are built field by field, never from a whole engine type. */
+final class ApiTypes {
+  private ApiTypes() {}
+
+  record CheckRequest(String text, Source source) {
+    @Override
+    public String toString() {
+      return "CheckRequest[source="
+          + source
+          + ", length="
+          + (text == null ? 0 : text.length())
+          + "]";
+    }
+  }
+
+  record ModeRequest(Mode mode) {}
+
+  record FindingBody(
+      String ruleId, String category, Severity severity, int start, int end, String fingerprint) {}
+
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  record CheckResponse(
+      Action action,
+      List<FindingBody> findings,
+      String redactedText,
+      String policyId,
+      long durationNanos) {
+    static CheckResponse of(Decision decision) {
+      return new CheckResponse(
+          decision.action(),
+          decision.findings().stream().map(CheckResponse::body).toList(),
+          decision.redactedText().orElse(null),
+          decision.policyId(),
+          decision.durationNanos());
+    }
+
+    private static FindingBody body(Finding f) {
+      return new FindingBody(
+          f.ruleId(), f.category(), f.severity(), f.start(), f.end(), f.fingerprint());
+    }
+
+    @Override
+    public String toString() {
+      return "CheckResponse[action=" + action + ", findings=" + findings.size() + "]";
+    }
+  }
+
+  record HealthResponse(String status, String version, Mode mode) {}
+
+  record StatusResponse(
+      Mode mode,
+      String version,
+      String policyId,
+      int ruleCount,
+      int maxInputBytes,
+      Counters.Snapshot counters) {}
+
+  record ShutdownResponse(String status) {}
+
+  record ErrorResponse(ErrorBody error) {
+    static ErrorResponse of(ApiError error) {
+      return new ErrorResponse(new ErrorBody(error.code));
+    }
+  }
+
+  record ErrorBody(String code) {}
+}

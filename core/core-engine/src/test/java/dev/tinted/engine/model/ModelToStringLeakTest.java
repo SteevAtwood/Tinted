@@ -37,7 +37,8 @@ class ModelToStringLeakTest {
           "target",
           "regexes",
           "stopwords",
-          "source");
+          "source",
+          "timestamp");
 
   @Test
   void noModelRecordPrintsContent() throws Exception {
@@ -45,7 +46,7 @@ class ModelToStringLeakTest {
 
     assertThat(records)
         .extracting(Class::getSimpleName)
-        .contains("GuardInput", "Decision", "Finding", "RawMatch", "Rule");
+        .contains("GuardInput", "Decision", "Finding", "RawMatch", "Rule", "AuditEvent");
     for (Class<?> type : records) {
       assertThat(newWithCanary(type).toString().contains(CANARY))
           .as("%s.toString() leaks content", type.getSimpleName())
@@ -57,7 +58,7 @@ class ModelToStringLeakTest {
     Path root =
         Path.of(GuardInput.class.getProtectionDomain().getCodeSource().getLocation().toURI());
     List<Class<?>> records = new ArrayList<>();
-    for (String pkg : List.of("model", "detection")) {
+    for (String pkg : List.of("model", "detection", "audit")) {
       try (Stream<Path> files = Files.list(root.resolve("dev/tinted/engine/" + pkg))) {
         files
             .map(path -> path.getFileName().toString())

@@ -19,7 +19,7 @@ Unknown keys, duplicate keys, and wrong types are errors. Validation reports eve
 
 ## How a decision is made
 
-1. **Size.** Input over `maxInputBytes` is rejected before any regex runs.
+1. **Size.** Input over `maxInputBytes` is rejected before any regex runs. See "Size limits".
 2. **Detect.** Rules report findings. A span inside a real placeholder, one naming a rule the engine knows, is never a finding. This is built into the engine, so no policy can turn it off.
 3. **Allowlist.** A finding is dropped when its rule id or fingerprint is listed, or when a regex matches its secret value. Regexes see the secret group only, not the surrounding line, and search anywhere in it, so anchor them. An unanchored `xxxx` would drop any private key that happens to hold those letters.
 4. **Policy.** Each finding takes the action of the first matching rule, else `defaultAction`. Order matters: a broad rule placed early hides narrower ones after it.
@@ -28,6 +28,12 @@ Unknown keys, duplicate keys, and wrong types are errors. Validation reports eve
 7. **Redact.** Only when the decision is `REDACT`.
 
 Allowlists inside rules (`rules/tinted-rules.json`) are part of what a rule means, and run during detection. The policy allowlist is the user's own layer on top.
+
+## Size limits
+
+`maxInputBytes` counts the UTF-8 bytes of the decoded text. The daemon's body limit is a different number, because a JSON body is larger than the text it carries. Its limit on `/v1/check` is `6 × maxInputBytes + 1 KiB`: `\u0001` turns one byte into six, and the extra KiB holds the rest of the JSON. So text that fits `maxInputBytes` never gets rejected for how the client escaped it.
+
+Over either limit the daemon answers `413`, and the client treats the text as `BLOCK`. It was not scanned, so it must not be pasted as if it were clean. `tinted scan` exits with `2` instead.
 
 ## Overlapping findings
 
