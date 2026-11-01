@@ -1,0 +1,80 @@
+/* Collapsed pill, docs/DESIGN.md §4. Phase 0 shows a neutral scaffold pill; states arrive in Phase 4. */
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+}
+
+body {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 12px;
+  box-sizing: border-box;
+  font-family: var(--tint-font);
+}
+
+.pill {
+  height: 36px;
+  min-width: 200px;
+  max-width: 320px;
+  padding: 0 14px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
+  color: var(--tint-text);
+  font-size: var(--tint-fs-md);
+  background: var(--tint-glass-bg);
+  border: 1px solid var(--tint-glass-border);
+  border-radius: var(--tint-radius-pill);
+  box-shadow:
+    inset 0 1px 0 var(--tint-glass-highlight),
+    var(--tint-shadow),
+    0 0 0 1px var(--state-ring, transparent),
+    0 0 18px var(--state-glow, transparent);
+  transition:
+    box-shadow var(--tint-dur-med) var(--tint-ease-out),
+    background var(--tint-dur-med) var(--tint-ease-out);
+}
+
+.pill[data-state='off'] {
+  --state-ring: transparent;
+  --state-glow: transparent;
+  --state-color: var(--tint-off);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--state-color);
+}
+
+.shield {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--state-color);
+}
+
+.label {
+  font-weight: 600;
+}
+
+.meta {
+  color: var(--tint-text-muted);
+  font-size: var(--tint-fs-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pill {
+    transition: none;
+  }
+}

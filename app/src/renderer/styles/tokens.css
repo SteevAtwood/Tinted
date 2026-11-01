@@ -1,0 +1,71 @@
+/* Design tokens. Source of truth: docs/DESIGN.md §3. Keep this file in sync with it. */
+
+:root {
+  /* glass */
+  --tint-glass-bg: rgba(22, 24, 30, 0.58);
+  --tint-glass-bg-expanded: rgba(22, 24, 30, 0.72);
+  --tint-glass-border: rgba(255, 255, 255, 0.14);
+  --tint-glass-highlight: rgba(255, 255, 255, 0.08); /* top inner highlight */
+  --tint-glass-blur: 24px;
+  --tint-glass-saturate: 160%;
+  --tint-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+
+  /* text */
+  --tint-text: rgba(255, 255, 255, 0.92);
+  --tint-text-muted: rgba(255, 255, 255, 0.58);
+  --tint-text-faint: rgba(255, 255, 255, 0.38);
+
+  /* state: ON (protected) */
+  --tint-on: #3b82f6;
+  --tint-on-strong: #60a5fa;
+  --tint-on-glow: rgba(59, 130, 246, 0.55);
+  --tint-on-glow-soft: rgba(59, 130, 246, 0.22);
+
+  /* state: OFF (paused) */
+  --tint-off: #8b8f98;
+  --tint-off-glow: rgba(139, 143, 152, 0); /* no glow when paused */
+
+  /* state: ERROR (not protected) */
+  --tint-error: #ef4444;
+  --tint-error-strong: #f87171;
+  --tint-error-glow: rgba(239, 68, 68, 0.6);
+  --tint-error-glow-soft: rgba(239, 68, 68, 0.25);
+
+  /* finding accent (used for the pulse + toast) */
+  --tint-finding: #93c5fd; /* lighter blue flash */
+  --tint-warn: #f59e0b; /* WARN-level rows */
+
+  /* geometry */
+  --tint-radius-pill: 18px;
+  --tint-radius-panel: 16px;
+  --tint-radius-row: 10px;
+  --tint-gap: 8px;
+
+  /* type */
+  --tint-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+  --tint-font-mono: 'SF Mono', ui-monospace, 'JetBrains Mono', Menlo, monospace;
+  --tint-fs-xs: 11px;
+  --tint-fs-sm: 12px;
+  --tint-fs-md: 13px;
+  --tint-fs-lg: 15px;
+
+  /* motion */
+  --tint-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --tint-ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
+  --tint-dur-fast: 140ms;
+  --tint-dur-med: 240ms;
+  --tint-dur-slow: 600ms;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --tint-glass-bg: rgba(248, 249, 252, 0.62);
+    --tint-glass-bg-expanded: rgba(248, 249, 252, 0.8);
+    --tint-glass-border: rgba(0, 0, 0, 0.1);
+    --tint-glass-highlight: rgba(255, 255, 255, 0.6);
+    --tint-text: rgba(10, 12, 16, 0.9);
+    --tint-text-muted: rgba(10, 12, 16, 0.58);
+    --tint-text-faint: rgba(10, 12, 16, 0.38);
+    --tint-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
+  }
+}
