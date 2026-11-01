@@ -27,6 +27,7 @@ class FakeChild extends EventEmitter implements CoreChild {
 }
 
 const HEALTH: Health = { mode: 'ON', version: '1' };
+const TOKEN = 'TOKEN-CANARY';
 
 function setup() {
   const children: FakeChild[] = [];
@@ -34,7 +35,7 @@ function setup() {
   const shutdownRequest = vi.fn<() => Promise<void>>().mockResolvedValue();
   const client = { health, shutdown: shutdownRequest } as unknown as CoreClient;
   const readDaemonFile = vi.fn<(pid: number) => Promise<DaemonInfo | null>>((pid) =>
-    Promise.resolve({ port: 1, token: 't', pid, version: '1' }),
+    Promise.resolve({ port: 1, token: TOKEN, pid, version: '1' }),
   );
   const onUp = vi.fn();
   const onHealthy = vi.fn();
@@ -163,7 +164,7 @@ describe('core process', () => {
     expect(t.spawn).toHaveBeenCalledTimes(3);
 
     t.readDaemonFile.mockImplementation((pid) =>
-      Promise.resolve({ port: 1, token: 't', pid, version: '1' }),
+      Promise.resolve({ port: 1, token: TOKEN, pid, version: '1' }),
     );
     await vi.advanceTimersByTimeAsync(100);
     child(t.children, 2).emit('exit', 137);
@@ -230,7 +231,7 @@ describe('core process', () => {
     expect(t.spawn).toHaveBeenCalledTimes(4);
   });
 
-  it('retry kills a running child, and the restart follows', async () => {
+  it('retry kills a running child and starts the next one without waiting', async () => {
     const t = setup();
     t.core.start();
     await vi.advanceTimersByTimeAsync(0);
@@ -239,7 +240,41 @@ describe('core process', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(child(t.children, 0).signals).toEqual(['SIGKILL']);
+    expect(t.spawn).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.onUp).toHaveBeenCalledTimes(2);
+  });
+
+  it('still restarts when a listener throws on the lost event', async () => {
+    const t = setup();
+    t.onLost.mockImplementation(() => {
+      throw new Error('window destroyed');
+    });
+    t.core.start();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(() => child(t.children, 0).emit('exit', 137)).toThrow('window destroyed');
     await vi.advanceTimersByTimeAsync(1000);
+
+    expect(t.spawn).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a health check that fails after its child has gone', async () => {
+    const t = setup();
+    let failHealth: (error: Error) => void = () => undefined;
+    t.health.mockImplementationOnce(
+      () => new Promise<Health>((_resolve, reject) => (failHealth = reject)),
+    );
+    t.core.start();
+    await vi.advanceTimersByTimeAsync(0);
+
+    child(t.children, 0).emit('exit', 137);
+    failHealth(new Error('reset'));
+    await vi.advanceTimersByTimeAsync(0);
+    t.core.retryNow();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    // One restart from retry. The stale check must not have left a second timer behind.
     expect(t.spawn).toHaveBeenCalledTimes(2);
   });
 
@@ -279,15 +314,17 @@ describe('core process', () => {
     expect(stubborn.signals).toEqual(['SIGTERM', 'SIGKILL']);
   });
 
-  it('never logs the token', async () => {
+  it('keeps the token out of the log on every failure path', async () => {
     const t = setup();
     t.core.start();
     await vi.advanceTimersByTimeAsync(0);
+    t.health.mockRejectedValue(new Error(`failed with ${TOKEN}`));
+    await vi.advanceTimersByTimeAsync(6000);
     child(t.children, 0).emit('exit', 1);
     await vi.advanceTimersByTimeAsync(1000);
 
     const logged = JSON.stringify(vi.mocked(logEvent).mock.calls);
-    expect(logged.includes('"t"')).toBe(false);
     expect(logged).toContain('core_exited');
+    expect(logged.includes(TOKEN)).toBe(false);
   });
 });

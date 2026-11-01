@@ -52,6 +52,7 @@ export class CoreProcess {
   private failedHealths = 0;
   private up = false;
   private stopping = false;
+  private retryPending = false;
   /** Bumped per child, so work started for an old child cannot act on a new one. */
   private generation = 0;
 
@@ -72,6 +73,8 @@ export class CoreProcess {
     this.attempt = 0;
     this.clearTimer();
     if (this.child) {
+      // The old JVM holds the daemon lock until it is gone, so the next one starts on its exit.
+      this.retryPending = true;
       this.child.kill('SIGKILL');
     } else {
       this.launch();
@@ -79,6 +82,9 @@ export class CoreProcess {
   }
 
   private launch(): void {
+    if (this.stopping) {
+      return;
+    }
     const generation = ++this.generation;
     let child: CoreChild;
     try {
@@ -125,12 +131,16 @@ export class CoreProcess {
         // The port is open a moment after the file appears, or the core is in trouble. The budget
         // below decides which.
       }
+      // The child can have gone while the health check was out. Its timer is no longer ours to set.
+      if (generation !== this.generation || this.stopping) {
+        return;
+      }
     }
     if (Date.now() >= deadline) {
       logEvent('core_not_ready');
-      this.events.onLost('timeout');
       this.up = false;
       this.child?.kill('SIGKILL');
+      this.events.onLost('timeout');
       return;
     }
     this.timer = setTimeout(
@@ -168,13 +178,15 @@ export class CoreProcess {
       }
       this.up = false;
       this.failedHealths += 1;
-      this.events.onLost(reasonOf(error));
       if (this.failedHealths >= FAILED_HEALTHS_BEFORE_KILL) {
         // Alive but not answering. Killing it leads to the same restart path as a crash.
         logEvent('core_unresponsive');
         this.child?.kill('SIGKILL');
-        return;
+      } else {
+        this.scheduleHealth(generation);
       }
+      this.events.onLost(reasonOf(error));
+      return;
     }
     if (generation === this.generation && !this.stopping) {
       this.scheduleHealth(generation);
@@ -193,10 +205,12 @@ export class CoreProcess {
     if (this.stopping) {
       return;
     }
-    this.events.onLost('offline');
-    const delay = backoffDelay(this.attempt);
+    const delay = this.retryPending ? 0 : backoffDelay(this.attempt);
+    this.retryPending = false;
     this.attempt += 1;
+    // Armed first: whatever a listener does with the news, the core still comes back.
     this.timer = setTimeout(() => this.launch(), delay);
+    this.events.onLost('offline');
   }
 
   private clearTimer(): void {
