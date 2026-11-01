@@ -108,7 +108,7 @@ tinted/
 │   ├── IMPLEMENTATION_PLAN.md    # this file
 │   ├── architecture.md
 │   ├── threat-model.md
-│   ├── policy-reference.md
+│   ├── policy-reference.md       # policy format and how findings become a decision
 │   └── benchmarks.md
 ├── core/
 │   ├── pom.xml                   # parent
@@ -369,7 +369,8 @@ AC
 Tasks
 - Policy model, loader, validator, precedence (§6), allowlists.
 - `Redactor` with deterministic placeholders (§5).
-- Overlapping matches: keep the longest / highest-severity, never double-redact.
+- Overlapping matches: see `docs/policy-reference.md`. No weaker rule may hide a stronger one, no
+  part of a redacted secret stays visible, and nothing is redacted twice.
 - `GuardEngine` wiring: detect → allowlist → policy → redact → `Decision`.
 - CLI: `tinted scan --redact < file` prints redacted text; `tinted policy validate`.
 
