@@ -1,0 +1,10 @@
+// Editor and ESLint view over all sources. The per-process configs (tsconfig.main.json,
+// tsconfig.preload.json, tsconfig.renderer.json) are the strict typecheck.
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"]
+  },
+  "include": ["src/**/*.ts", "electron.vite.config.ts", "vitest.config.ts"]
+}
