@@ -1,0 +1,272 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EdgeCommand, Snapshot } from '../shared/ipc';
+import { AppController } from './appController';
+import type { CoreClient, Health, Status } from './coreClient';
+import { CoreRequestError } from './coreClient';
+import type { AuditEvent } from './protectionState';
+import { DEFAULT_SETTINGS, type Settings } from './settings';
+
+vi.mock('./log', () => ({ logEvent: vi.fn(), errorName: () => 'Error' }));
+
+const T0 = new Date(2026, 10, 1, 12, 0, 0).getTime();
+const STATUS: Status = { mode: 'ON', policyId: 'default', ruleCount: 218, maxInputBytes: 1048576 };
+const health = (mode: 'ON' | 'OFF'): Health => ({ mode, version: '1' });
+
+const EVENT: AuditEvent = {
+  id: 1,
+  timestamp: '2026-11-01T12:00:00Z',
+  source: 'CLIPBOARD',
+  action: 'REDACT',
+  findings: [{ ruleId: 'aws-access-key-id', fingerprint: 'fp' }],
+};
+
+function setup(settings: Partial<Settings> = {}) {
+  const snapshots: Snapshot[] = [];
+  const edges: EdgeCommand[] = [];
+  const saved: Settings[] = [];
+  const controller = new AppController({
+    settings: { ...DEFAULT_SETTINGS, ...settings },
+    saveSettings: (s) => saved.push(s),
+    hotkeyHint: '⌘⇧E',
+    render: (_state, snapshot) => snapshots.push(snapshot),
+    playEdge: (command) => edges.push(command),
+    now: () => Date.now(),
+  });
+  let emit: (event: AuditEvent) => void = () => undefined;
+  const setMode = vi.fn((mode: 'ON' | 'OFF') => Promise.resolve({ ...STATUS, mode }));
+  const streamEvents = vi.fn(
+    (signal: AbortSignal, onEvent: (event: AuditEvent) => void) =>
+      new Promise<void>((resolve) => {
+        emit = onEvent;
+        signal.addEventListener('abort', () => resolve());
+      }),
+  );
+  const client = {
+    health: vi.fn(),
+    status: vi.fn(() => Promise.resolve(STATUS)),
+    ruleNames: vi.fn(() => Promise.resolve({ 'aws-access-key-id': 'AWS access key' })),
+    setMode,
+    shutdown: vi.fn(),
+    streamEvents,
+  } as unknown as CoreClient;
+  const last = () => snapshots[snapshots.length - 1];
+  return {
+    controller,
+    client,
+    setMode,
+    streamEvents,
+    snapshots,
+    edges,
+    saved,
+    last,
+    emit: (event: AuditEvent) => emit(event),
+  };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(T0);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('mode', () => {
+  it('toggles through the core and persists after it answers', async () => {
+    const t = setup();
+    t.controller.onCoreUp(t.client);
+
+    t.controller.toggleMode();
+    expect(t.saved).toEqual([]);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(t.setMode).toHaveBeenCalledWith('OFF');
+    expect(t.last()?.protection.kind).toBe('off');
+    expect(t.saved[t.saved.length - 1]?.mode).toBe('OFF');
+  });
+
+  it('shows ERROR and changes nothing when toggled while the core is down', async () => {
+    const t = setup();
+    t.controller.onCoreLost('offline');
+
+    t.controller.toggleMode();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(t.setMode).not.toHaveBeenCalled();
+    expect(t.last()?.protection.kind).toBe('error');
+    expect(t.saved).toEqual([]);
+  });
+
+  it('shows ERROR when the core fails the toggle, and keeps the old mode', async () => {
+    const t = setup();
+    t.controller.onCoreUp(t.client);
+    t.setMode.mockRejectedValueOnce(new CoreRequestError('/v1/mode', 'timeout', 'timed out'));
+
+    t.controller.toggleMode();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(t.last()?.protection).toEqual({ kind: 'error', reason: 'timeout' });
+    expect(t.saved).toEqual([]);
+
+    t.controller.onCoreHealthy(t.client, health('ON'));
+    expect(t.last()?.protection.kind).toBe('on');
+  });
+
+  it('ignores a second toggle while the first is on its way', async () => {
+    const t = setup();
+    t.controller.onCoreUp(t.client);
+
+    t.controller.toggleMode();
+    t.controller.toggleMode();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(t.setMode).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores a paused mode on a core that started ON, without touching the settings', async () => {
+    const t = setup({ mode: 'OFF' });
+    t.controller.onCoreUp(t.client);
+
+    t.controller.onCoreHealthy(t.client, health('ON'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(t.setMode).toHaveBeenCalledWith('OFF');
+    expect(t.last()?.protection.kind).toBe('off');
+    expect(t.saved).toEqual([]);
+  });
+
+  it('tells a restarted core about the mode after a crash', async () => {
+    const t = setup();
+    t.controller.onCoreUp(t.client);
+    t.controller.toggleMode();
+    await vi.advanceTimersByTimeAsync(0);
+    t.setMode.mockClear();
+
+    t.controller.onCoreLost('offline');
+    expect(t.last()?.protection.kind).toBe('error');
+    t.controller.onCoreUp(t.client);
+    t.controller.onCoreHealthy(t.client, health('ON'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(t.setMode).toHaveBeenCalledWith('OFF');
+    expect(t.last()?.protection.kind).toBe('off');
+  });
+
+  it('sends nothing when the core already has the right mode', async () => {
+    const t = setup();
+    t.controller.onCoreUp(t.client);
+
+    t.controller.onCoreHealthy(t.client, health('ON'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(t.setMode).not.toHaveBeenCalled();
+  });
+});
+
+describe('core info and events', () => {
+  it('loads the policy and rule names when the core comes up', async () => {
+    const t = setup();
+
+    t.controller.onCoreUp(t.client);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(t.last()).toMatchObject({ policyId: 'default', ruleCount: 218 });
+  });
+
+  it('turns stream events into feed rows and stops the stream when the core is lost', async () => {
+    const t = setup();
+    t.controller.onCoreUp(t.client);
+    await vi.advanceTimersByTimeAsync(0);
+
+    t.emit(EVENT);
+
+    expect(t.last()?.feed[0]?.ruleName).toBe('AWS access key');
+    const signal = t.streamEvents.mock.calls[0]?.[0];
+    expect(signal?.aborted).toBe(false);
+    t.controller.onCoreLost('offline');
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('reconnects a stream that ended while the core is fine', async () => {
+    const t = setup();
+    t.streamEvents.mockImplementationOnce(() => Promise.reject(new Error('reset')));
+    t.controller.onCoreUp(t.client);
+
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(t.streamEvents).toHaveBeenCalledTimes(2);
+    t.controller.dispose();
+  });
+});
+
+describe('edge glow', () => {
+  it('sweeps when the core first comes up, red when it fails first', () => {
+    const up = setup();
+    up.controller.onCoreUp(up.client);
+    expect(up.edges[0]?.effect).toBe('sweep');
+
+    const down = setup();
+    down.controller.onCoreLost('offline');
+    expect(down.edges[0]).toMatchObject({ state: 'error', effect: 'steady' });
+  });
+
+  it('flashes on a finding, and the setting is saved and applied at once', async () => {
+    const t = setup();
+    t.controller.onCoreUp(t.client);
+    await vi.advanceTimersByTimeAsync(0);
+
+    t.emit(EVENT);
+    expect(t.edges[t.edges.length - 1]?.effect).toBe('flash');
+
+    t.controller.setEdgeGlow('persistent');
+    expect(t.edges[t.edges.length - 1]).toEqual({ state: 'on', effect: 'steady', rest: 0.45 });
+    expect(t.saved[t.saved.length - 1]?.edgeGlow).toBe('persistent');
+  });
+});
+
+describe('paused reminder', () => {
+  it('pulses once after 20 minutes paused', async () => {
+    const t = setup();
+    t.controller.onCoreUp(t.client);
+    t.controller.toggleMode();
+    await vi.advanceTimersByTimeAsync(20 * 60_000 - 1);
+    expect(t.last()?.pulse).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(t.last()?.pulse?.level).toBe('reminder');
+
+    const seq = t.last()?.pulse?.seq;
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(t.last()?.pulse?.seq).toBe(seq);
+  });
+
+  it('does not fire after resuming, or when the setting is off', async () => {
+    const resumed = setup();
+    resumed.controller.onCoreUp(resumed.client);
+    resumed.controller.toggleMode();
+    await vi.advanceTimersByTimeAsync(0);
+    resumed.controller.toggleMode();
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    expect(resumed.last()?.pulse).toBeNull();
+
+    const off = setup({ pausedReminder: false, mode: 'OFF' });
+    off.controller.onCoreUp(off.client);
+    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    expect(off.last()?.pulse).toBeNull();
+  });
+});
+
+describe('settings', () => {
+  it('saves the pill offset per display and the show-pill choice', () => {
+    const t = setup();
+
+    t.controller.setPillOffset('7', 40);
+    t.controller.setShowPill(false);
+
+    expect(t.saved[t.saved.length - 1]).toMatchObject({
+      pillOffsets: { '7': 40 },
+      showPill: false,
+    });
+  });
+});
