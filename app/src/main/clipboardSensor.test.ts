@@ -1,0 +1,488 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ClipboardSensor, type ClipboardPort, type SensorEvents } from './clipboardSensor';
+import type { CheckResult } from './coreClient';
+import { CoreRequestError } from './coreClient';
+
+vi.mock('./log', () => ({ logEvent: vi.fn(), errorName: () => 'Error' }));
+
+const SECRET = 'AKIATINTEDFAKE234567';
+const TEXT = `key=${SECRET}`;
+const CLEANED = 'key=[[TINT:AWS_ACCESS_KEY_ID:7f3a9c]]';
+const FINDING = { ruleId: 'aws-access-key-id', fingerprint: 'fp' };
+const REDACT: CheckResult = {
+  action: 'REDACT',
+  findings: [{ ...FINDING, action: 'REDACT' }],
+  redactedText: CLEANED,
+};
+const CLEAN: CheckResult = { action: 'ALLOW', findings: [], redactedText: null };
+
+class FakeClipboard implements ClipboardPort {
+  text = '';
+  html: string | null = null;
+  reads = 0;
+  writes: string[] = [];
+
+  readText = () => {
+    this.reads += 1;
+    return Promise.resolve(this.text);
+  };
+
+  writeText = (text: string) => {
+    this.text = text;
+    this.writes.push(text);
+    return Promise.resolve();
+  };
+
+  clear = () => {
+    this.text = '';
+    this.html = null;
+  };
+}
+
+function setup(options: { active?: boolean; autoClean?: boolean; up?: boolean } = {}) {
+  const clipboard = new FakeClipboard();
+  const check = vi.fn<(text: string) => Promise<CheckResult>>(() => Promise.resolve(CLEAN));
+  const redact = vi.fn<(text: string) => Promise<CheckResult>>(() => Promise.resolve(REDACT));
+  const events = {
+    onFindings: vi.fn(),
+    onSettled: vi.fn(),
+    onCleaned: vi.fn(),
+    onUndone: vi.fn(),
+    onUndoExpired: vi.fn(),
+    onCheckFailed: vi.fn(),
+  } satisfies SensorEvents;
+  const state = {
+    active: options.active ?? true,
+    autoClean: options.autoClean ?? false,
+    up: options.up ?? true,
+    limit: 1024 as number | null,
+  };
+  const sensor = new ClipboardSensor({
+    clipboard,
+    client: () => (state.up ? { check, redact } : null),
+    isActive: () => state.active,
+    maxInputBytes: () => state.limit,
+    autoClean: () => state.autoClean,
+    events,
+  });
+  sensor.start();
+  return { sensor, clipboard, check, redact, events, state };
+}
+
+const tick = (ms = 500) => vi.advanceTimersByTimeAsync(ms);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('watching', () => {
+  it('checks a new text once and reports its secrets without writing anything', async () => {
+    const t = setup();
+    t.check.mockResolvedValue(REDACT);
+    t.clipboard.text = TEXT;
+
+    await tick();
+    await tick(2000);
+
+    expect(t.check).toHaveBeenCalledTimes(1);
+    expect(t.check).toHaveBeenCalledWith(TEXT);
+    expect(t.events.onFindings).toHaveBeenCalledWith([FINDING]);
+    expect(t.clipboard.text).toBe(TEXT);
+    expect(t.clipboard.writes).toEqual([]);
+    t.sensor.stop();
+  });
+
+  it('reports nothing for clean text', async () => {
+    const t = setup();
+    t.clipboard.text = 'const answer = 42;';
+
+    await tick();
+
+    expect(t.check).toHaveBeenCalledTimes(1);
+    expect(t.events.onFindings).not.toHaveBeenCalled();
+    t.sensor.stop();
+  });
+
+  it('reads nothing and sends nothing while paused', async () => {
+    const t = setup({ active: false });
+    t.clipboard.text = TEXT;
+
+    await tick(5000);
+
+    expect(t.clipboard.reads).toBe(0);
+    expect(t.check).not.toHaveBeenCalled();
+    t.sensor.stop();
+  });
+
+  it('checks what was copied during the pause once it resumes', async () => {
+    const t = setup({ active: false });
+    t.check.mockResolvedValue(REDACT);
+    t.clipboard.text = TEXT;
+    await tick(2000);
+
+    t.state.active = true;
+    await tick();
+
+    expect(t.events.onFindings).toHaveBeenCalledTimes(1);
+    t.sensor.stop();
+  });
+
+  it('reads nothing while the core is down, then catches up', async () => {
+    const t = setup({ up: false });
+    t.check.mockResolvedValue(REDACT);
+    t.clipboard.text = TEXT;
+    await tick(2000);
+    expect(t.clipboard.reads).toBe(0);
+
+    t.state.up = true;
+    await tick();
+
+    expect(t.check).toHaveBeenCalledTimes(1);
+    t.sensor.stop();
+  });
+
+  it('skips empty text and text over the limit', async () => {
+    const t = setup();
+    await tick();
+    t.clipboard.text = 'x'.repeat(1025);
+    await tick();
+
+    expect(t.check).not.toHaveBeenCalled();
+    t.sensor.stop();
+  });
+
+  it('counts the limit in UTF-8 bytes, not characters', async () => {
+    const t = setup();
+    t.clipboard.text = 'я'.repeat(600);
+
+    await tick();
+
+    expect(t.check).not.toHaveBeenCalled();
+    t.sensor.stop();
+  });
+
+  it('never overlaps checks, however slow one is', async () => {
+    const t = setup();
+    let finish: (result: CheckResult) => void = () => undefined;
+    t.check.mockImplementationOnce(() => new Promise<CheckResult>((resolve) => (finish = resolve)));
+    t.clipboard.text = TEXT;
+    await tick();
+    t.clipboard.text = 'something else';
+
+    await tick(5000);
+    expect(t.check).toHaveBeenCalledTimes(1);
+
+    finish(CLEAN);
+    await tick();
+    expect(t.check).toHaveBeenCalledTimes(2);
+    t.sensor.stop();
+  });
+
+  it('settles when the secret is replaced by something harmless', async () => {
+    const t = setup();
+    t.check.mockResolvedValueOnce(REDACT);
+    t.clipboard.text = TEXT;
+    await tick();
+
+    t.clipboard.text = 'harmless';
+    await tick();
+
+    expect(t.events.onSettled).toHaveBeenCalled();
+    t.sensor.stop();
+  });
+});
+
+describe('failures', () => {
+  it('retries a failed check, tells the state, and gives up after three tries', async () => {
+    const t = setup();
+    t.check.mockRejectedValue(new CoreRequestError('/v1/check', 'timeout', 'timed out', 503));
+    t.clipboard.text = TEXT;
+
+    await tick(5000);
+
+    expect(t.check).toHaveBeenCalledTimes(3);
+    expect(t.events.onCheckFailed).toHaveBeenCalledWith('timeout');
+    t.sensor.stop();
+  });
+
+  it('checks a text that failed once again when the core is back', async () => {
+    const t = setup();
+    t.check.mockRejectedValueOnce(new CoreRequestError('/v1/check', 'offline', 'failed'));
+    t.check.mockResolvedValue(REDACT);
+    t.clipboard.text = TEXT;
+
+    await tick(1000);
+
+    expect(t.events.onFindings).toHaveBeenCalledTimes(1);
+    t.sensor.stop();
+  });
+
+  it('does not treat a too-large answer as the core failing', async () => {
+    const t = setup();
+    t.check.mockRejectedValue(new CoreRequestError('/v1/check', 'offline', 'status 413', 413));
+    t.clipboard.text = TEXT;
+
+    await tick(3000);
+
+    expect(t.check).toHaveBeenCalledTimes(1);
+    expect(t.events.onCheckFailed).not.toHaveBeenCalled();
+    t.sensor.stop();
+  });
+
+  it('keeps watching after the clipboard itself fails', async () => {
+    const t = setup();
+    t.clipboard.readText = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('denied'))
+      .mockResolvedValue(TEXT);
+    t.check.mockResolvedValue(REDACT);
+
+    await tick(1000);
+
+    expect(t.events.onFindings).toHaveBeenCalledTimes(1);
+    t.sensor.stop();
+  });
+});
+
+describe('clean', () => {
+  async function found() {
+    const t = setup();
+    t.check.mockResolvedValue(REDACT);
+    t.clipboard.text = TEXT;
+    await tick();
+    return t;
+  }
+
+  it('replaces the text and does not check its own write', async () => {
+    const t = await found();
+
+    await t.sensor.clean();
+    await tick(2000);
+
+    expect(t.redact).toHaveBeenCalledWith(TEXT);
+    expect(t.clipboard.text).toBe(CLEANED);
+    expect(t.events.onCleaned).toHaveBeenCalledWith([FINDING], false);
+    expect(t.check).toHaveBeenCalledTimes(1);
+    t.sensor.stop();
+  });
+
+  it('drops the rich copy, so a paste into a rich field holds no secret', async () => {
+    const t = await found();
+    t.clipboard.html = `<b>${SECRET}</b>`;
+
+    await t.sensor.clean();
+
+    expect(t.clipboard.html).toBeNull();
+    t.sensor.stop();
+  });
+
+  it('does not overwrite something newer, and checks that instead', async () => {
+    const t = await found();
+    t.clipboard.text = 'copied later';
+
+    await t.sensor.clean();
+    await tick();
+
+    expect(t.clipboard.text).toBe('copied later');
+    expect(t.redact).not.toHaveBeenCalled();
+    expect(t.events.onCleaned).not.toHaveBeenCalled();
+    expect(t.check).toHaveBeenCalledWith('copied later');
+    t.sensor.stop();
+  });
+
+  it('does not overwrite text copied while the core was redacting', async () => {
+    const t = await found();
+    t.redact.mockImplementation(() => {
+      t.clipboard.text = 'copied during the request';
+      return Promise.resolve(REDACT);
+    });
+
+    await t.sensor.clean();
+
+    expect(t.clipboard.text).toBe('copied during the request');
+    expect(t.events.onCleaned).not.toHaveBeenCalled();
+    t.sensor.stop();
+  });
+
+  it('does nothing when there is nothing to clean', async () => {
+    const t = setup();
+
+    await t.sensor.clean();
+
+    expect(t.redact).not.toHaveBeenCalled();
+    t.sensor.stop();
+  });
+
+  it('runs one clean at a time', async () => {
+    const t = await found();
+
+    await Promise.all([t.sensor.clean(), t.sensor.clean()]);
+
+    expect(t.redact).toHaveBeenCalledTimes(1);
+    t.sensor.stop();
+  });
+
+  it('leaves the text alone and tells the state when the core fails', async () => {
+    const t = await found();
+    t.redact.mockRejectedValue(new CoreRequestError('/v1/redact', 'timeout', 'timed out', 503));
+
+    await t.sensor.clean();
+
+    expect(t.clipboard.text).toBe(TEXT);
+    expect(t.events.onCheckFailed).toHaveBeenCalledWith('timeout');
+    t.sensor.stop();
+  });
+
+  it('keep leaves the text and stops offering to clean it', async () => {
+    const t = await found();
+
+    t.sensor.keep();
+    await t.sensor.clean();
+    await tick(2000);
+
+    expect(t.clipboard.text).toBe(TEXT);
+    expect(t.redact).not.toHaveBeenCalled();
+    expect(t.check).toHaveBeenCalledTimes(1);
+    t.sensor.stop();
+  });
+
+  it('checks a kept secret again when it is copied again later', async () => {
+    const t = await found();
+    t.sensor.keep();
+    t.clipboard.text = 'other';
+    t.check.mockResolvedValueOnce(CLEAN);
+    await tick();
+
+    t.clipboard.text = TEXT;
+    await tick();
+
+    expect(t.events.onFindings).toHaveBeenCalledTimes(2);
+    t.sensor.stop();
+  });
+});
+
+describe('auto clean', () => {
+  it('replaces at once what the policy redacts', async () => {
+    const t = setup({ autoClean: true });
+    t.check.mockResolvedValue(REDACT);
+    t.clipboard.text = TEXT;
+
+    await tick();
+
+    expect(t.clipboard.text).toBe(CLEANED);
+    expect(t.events.onCleaned).toHaveBeenCalledWith([FINDING], true);
+    expect(t.redact).not.toHaveBeenCalled();
+    t.sensor.stop();
+  });
+
+  it('leaves a warning for the user to decide', async () => {
+    const t = setup({ autoClean: true });
+    t.check.mockResolvedValue({
+      action: 'WARN',
+      findings: [{ ...FINDING, action: 'WARN' }],
+      redactedText: null,
+    });
+    t.clipboard.text = TEXT;
+
+    await tick();
+
+    expect(t.clipboard.text).toBe(TEXT);
+    expect(t.events.onFindings).toHaveBeenCalled();
+    expect(t.events.onCleaned).not.toHaveBeenCalled();
+    t.sensor.stop();
+  });
+
+  it('does not overwrite text copied while the check was out', async () => {
+    const t = setup({ autoClean: true });
+    t.check.mockImplementation(() => {
+      t.clipboard.text = 'copied during the check';
+      return Promise.resolve(REDACT);
+    });
+    t.clipboard.text = TEXT;
+
+    await tick();
+
+    expect(t.clipboard.text).toBe('copied during the check');
+    t.sensor.stop();
+  });
+});
+
+describe('undo', () => {
+  async function cleaned() {
+    const t = setup();
+    t.check.mockResolvedValue(REDACT);
+    t.clipboard.text = TEXT;
+    await tick();
+    await t.sensor.clean();
+    return t;
+  }
+
+  it('brings the original back, does not flag it again, and it can be cleaned again', async () => {
+    const t = await cleaned();
+
+    await t.sensor.restore();
+    await tick(2000);
+
+    expect(t.clipboard.text).toBe(TEXT);
+    expect(t.events.onUndone).toHaveBeenCalledWith([FINDING]);
+    expect(t.check).toHaveBeenCalledTimes(1);
+
+    await t.sensor.clean();
+    expect(t.clipboard.text).toBe(CLEANED);
+    t.sensor.stop();
+  });
+
+  it('forgets the original after 30 s', async () => {
+    const t = await cleaned();
+
+    await tick(30_000);
+    await t.sensor.restore();
+
+    expect(t.events.onUndoExpired).toHaveBeenCalled();
+    expect(t.clipboard.text).toBe(CLEANED);
+    t.sensor.stop();
+  });
+
+  it('does not overwrite something newer', async () => {
+    const t = await cleaned();
+    t.clipboard.text = 'copied later';
+
+    await t.sensor.restore();
+
+    expect(t.clipboard.text).toBe('copied later');
+    expect(t.events.onUndone).not.toHaveBeenCalled();
+    t.sensor.stop();
+  });
+
+  it('holds nothing after stopping', async () => {
+    const t = await cleaned();
+
+    t.sensor.stop();
+    await t.sensor.restore();
+
+    expect(t.clipboard.text).toBe(CLEANED);
+    expect(t.events.onUndone).not.toHaveBeenCalled();
+  });
+});
+
+describe('leaks', () => {
+  it('sends only metadata to the state, on every event', async () => {
+    const t = setup({ autoClean: true });
+    t.check.mockResolvedValue(REDACT);
+    t.clipboard.text = TEXT;
+    await tick();
+    await t.sensor.restore();
+    await tick(31_000);
+
+    const payloads = JSON.stringify(
+      Object.values(t.events).flatMap((event) => event.mock.calls as unknown[]),
+    );
+    expect(payloads.includes(SECRET)).toBe(false);
+    expect(payloads.includes('[[TINT')).toBe(false);
+    t.sensor.stop();
+  });
+});
