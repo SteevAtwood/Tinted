@@ -11,7 +11,7 @@
   ],
   "allowlist": {
     "fingerprints": [],
-    "regexes": ["(?i)example|dummy|changeme|xxxx"],
+    "regexes": ["(?i)^(?:example|dummy|changeme|x{4,})$"],
     "ruleIds": []
   }
 }
