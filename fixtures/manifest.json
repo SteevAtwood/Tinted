@@ -1,0 +1,411 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "file": "true-positives/aws-access-key-id-env-file.env",
+      "rule": "aws-access-key-id",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "aws-access-key-id",
+          "line": 2,
+          "length": 20
+        }
+      ]
+    },
+    {
+      "file": "true-positives/aws-access-key-id-shell-history.txt",
+      "rule": "aws-access-key-id",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "aws-access-key-id",
+          "line": 1,
+          "length": 20
+        }
+      ]
+    },
+    {
+      "file": "false-positives/aws-access-key-id-short-prefix.ts",
+      "rule": "aws-access-key-id",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "false-positives/aws-access-key-id-wrong-alphabet.txt",
+      "rule": "aws-access-key-id",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "true-positives/aws-secret-access-key-credentials.ini",
+      "rule": "aws-secret-access-key",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "aws-secret-access-key",
+          "line": 2,
+          "length": 40
+        },
+        {
+          "ruleId": "generic-api-key",
+          "line": 2,
+          "length": 40
+        }
+      ]
+    },
+    {
+      "file": "true-positives/aws-secret-access-key-config.yaml",
+      "rule": "aws-secret-access-key",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "aws-secret-access-key",
+          "line": 2,
+          "length": 40
+        }
+      ]
+    },
+    {
+      "file": "false-positives/aws-secret-access-key-variable.sh",
+      "rule": "aws-secret-access-key",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "false-positives/aws-secret-access-key-commit-hash.txt",
+      "rule": "aws-secret-access-key",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "true-positives/github-pat-curl.sh",
+      "rule": "github-pat",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "github-pat",
+          "line": 1,
+          "length": 40
+        }
+      ]
+    },
+    {
+      "file": "true-positives/github-pat-env-file.env",
+      "rule": "github-pat",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "github-pat",
+          "line": 1,
+          "length": 40
+        },
+        {
+          "ruleId": "generic-api-key",
+          "line": 1,
+          "length": 40
+        }
+      ]
+    },
+    {
+      "file": "false-positives/github-pat-too-short.md",
+      "rule": "github-pat",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "false-positives/github-pat-word-inside.txt",
+      "rule": "github-pat",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "true-positives/github-fine-grained-pat-config.json",
+      "rule": "github-fine-grained-pat",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "github-fine-grained-pat",
+          "line": 3,
+          "length": 93
+        }
+      ]
+    },
+    {
+      "file": "true-positives/github-fine-grained-pat-remote.txt",
+      "rule": "github-fine-grained-pat",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "github-fine-grained-pat",
+          "line": 1,
+          "length": 93
+        }
+      ]
+    },
+    {
+      "file": "false-positives/github-fine-grained-pat-too-short.md",
+      "rule": "github-fine-grained-pat",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "false-positives/github-fine-grained-pat-identifier.ts",
+      "rule": "github-fine-grained-pat",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "true-positives/anthropic-api-key-curl.sh",
+      "rule": "anthropic-api-key",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "anthropic-api-key",
+          "line": 1,
+          "length": 71
+        }
+      ]
+    },
+    {
+      "file": "true-positives/anthropic-api-key-python.py",
+      "rule": "anthropic-api-key",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "anthropic-api-key",
+          "line": 1,
+          "length": 61
+        }
+      ]
+    },
+    {
+      "file": "false-positives/anthropic-api-key-docs.md",
+      "rule": "anthropic-api-key",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "false-positives/anthropic-api-key-short.txt",
+      "rule": "anthropic-api-key",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "true-positives/openai-api-key-project.ts",
+      "rule": "openai-api-key",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "openai-api-key",
+          "line": 1,
+          "length": 61
+        }
+      ]
+    },
+    {
+      "file": "true-positives/openai-api-key-legacy.txt",
+      "rule": "openai-api-key",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "openai-api-key",
+          "line": 1,
+          "length": 47
+        }
+      ]
+    },
+    {
+      "file": "false-positives/openai-api-key-sklearn.py",
+      "rule": "openai-api-key",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "false-positives/openai-api-key-css-class.html",
+      "rule": "openai-api-key",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "true-positives/slack-token-bot.env",
+      "rule": "slack-token",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "slack-token",
+          "line": 1,
+          "length": 45
+        }
+      ]
+    },
+    {
+      "file": "true-positives/slack-token-app.json",
+      "rule": "slack-token",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "slack-token",
+          "line": 1,
+          "length": 47
+        }
+      ]
+    },
+    {
+      "file": "false-positives/slack-token-docs.md",
+      "rule": "slack-token",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "false-positives/slack-token-word.txt",
+      "rule": "slack-token",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "true-positives/stripe-access-token-node.js",
+      "rule": "stripe-access-token",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "stripe-access-token",
+          "line": 1,
+          "length": 34
+        }
+      ]
+    },
+    {
+      "file": "true-positives/stripe-access-token-restricted.txt",
+      "rule": "stripe-access-token",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "stripe-access-token",
+          "line": 1,
+          "length": 34
+        }
+      ]
+    },
+    {
+      "file": "false-positives/stripe-access-token-publishable.js",
+      "rule": "stripe-access-token",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "false-positives/stripe-access-token-docs.md",
+      "rule": "stripe-access-token",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "true-positives/jwt-authorization-header.txt",
+      "rule": "jwt",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "jwt",
+          "line": 2,
+          "length": 85
+        }
+      ]
+    },
+    {
+      "file": "true-positives/jwt-cookie.txt",
+      "rule": "jwt",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "jwt",
+          "line": 1,
+          "length": 82
+        }
+      ]
+    },
+    {
+      "file": "false-positives/jwt-truncated.md",
+      "rule": "jwt",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "false-positives/jwt-base64-config.txt",
+      "rule": "jwt",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "true-positives/private-key-pkcs8.pem",
+      "rule": "private-key",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "private-key",
+          "line": 2,
+          "length": 183
+        }
+      ]
+    },
+    {
+      "file": "true-positives/private-key-openssh.txt",
+      "rule": "private-key",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "private-key",
+          "line": 2,
+          "length": 134
+        }
+      ]
+    },
+    {
+      "file": "false-positives/private-key-public-block.pem",
+      "rule": "private-key",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "false-positives/private-key-prose.md",
+      "rule": "private-key",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "true-positives/generic-api-key-python.py",
+      "rule": "generic-api-key",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "generic-api-key",
+          "line": 1,
+          "length": 20
+        }
+      ]
+    },
+    {
+      "file": "true-positives/generic-api-key-env-file.env",
+      "rule": "generic-api-key",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "generic-api-key",
+          "line": 1,
+          "length": 24
+        }
+      ]
+    },
+    {
+      "file": "false-positives/generic-api-key-function-call.py",
+      "rule": "generic-api-key",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "false-positives/generic-api-key-typescript-type.ts",
+      "rule": "generic-api-key",
+      "label": "FP",
+      "expect": []
+    }
+  ]
+}
