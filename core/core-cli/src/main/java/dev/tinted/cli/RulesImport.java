@@ -11,7 +11,10 @@ import com.google.re2j.Pattern;
 import com.google.re2j.PatternSyntaxException;
 import dev.tinted.engine.detection.Allowlist;
 import dev.tinted.engine.detection.Rule;
+import dev.tinted.engine.detection.RuleSet;
+import dev.tinted.engine.detection.RuleSetException;
 import dev.tinted.engine.model.Severity;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -36,6 +39,12 @@ final class RulesImport {
   private static final String OUTPUT = "tinted-rules.json";
   private static final String REPORT = "import-report.txt";
   private static final int MAX_NAME_LENGTH = 24;
+  private static final Set<String> TOP_KEYS = Set.of("title", "minVersion", "allowlist", "rules");
+  private static final Set<String> RULE_KEYS =
+      Set.of(
+          "id", "description", "regex", "path", "entropy", "keywords", "secretGroup", "allowlists");
+  private static final Set<String> ALLOWLIST_KEYS =
+      Set.of("description", "regexTarget", "regexes", "stopwords", "paths", "commits", "condition");
 
   private static final Map<String, String> UPPERCASE_WORDS =
       Map.ofEntries(
@@ -76,13 +85,14 @@ final class RulesImport {
       Defaults defaults,
       Map<String, String> exclude,
       Map<String, String> inherit,
+      Map<String, String> globalRegexOverrides,
       Map<String, RuleMeta> rules) {}
 
   private record Upstream(String repository, String commit, String date) {}
 
   private record Defaults(String category, Severity severity) {}
 
-  private record RuleMeta(String name, String category, Severity severity) {}
+  private record RuleMeta(String name, String category, Severity severity, List<String> keywords) {}
 
   private record Curated(int version, List<Rule> rules) {}
 
@@ -93,6 +103,18 @@ final class RulesImport {
       JsonNode gitleaks = new TomlMapper().readTree(dir.resolve(GITLEAKS).toFile());
       Meta meta = JSON.readValue(dir.resolve(META).toFile(), Meta.class);
       Curated curated = JSON.readValue(dir.resolve(CURATED).toFile(), Curated.class);
+      if (meta.upstream() == null
+          || meta.defaults() == null
+          || meta.exclude() == null
+          || meta.inherit() == null
+          || meta.globalRegexOverrides() == null
+          || meta.rules() == null) {
+        throw new ImportException(META + " is missing a section");
+      }
+      if (curated.rules() == null) {
+        throw new ImportException(CURATED + " has no rules");
+      }
+      checkKnownKeys(gitleaks);
       return convert(gitleaks, meta, curated, dir);
     } catch (JacksonException e) {
       throw new ImportException("an input file is not valid: " + e.getClass().getSimpleName());
@@ -134,7 +156,7 @@ final class RulesImport {
     }
     rules.addAll(imported.values());
 
-    List<Allowlist> global = globalAllowlists(gitleaks.path("allowlist"), notes);
+    List<Allowlist> global = globalAllowlists(gitleaks.path("allowlist"), meta, notes);
     write(dir.resolve(OUTPUT), new Output(1, global, rules));
     Summary summary =
         new Summary(
@@ -176,7 +198,9 @@ final class RulesImport {
         node.path("description").asText(),
         node.path("regex").asText(),
         node.path("secretGroup").asInt(0),
-        lowercase(strings(node.path("keywords"))),
+        custom != null && custom.keywords() != null
+            ? custom.keywords()
+            : lowercase(strings(node.path("keywords"))),
         node.path("entropy").asDouble(0),
         custom != null && custom.category() != null
             ? custom.category()
@@ -191,13 +215,19 @@ final class RulesImport {
   private static Rule withInheritedAllowlists(
       Rule rule, Meta meta, Map<String, List<Allowlist>> upstream) {
     List<Allowlist> merged = new ArrayList<>(rule.allowlists());
+    // Upstream stopwords are tuned for scanning whole repositories. Curated rules have narrower key
+    // names and a paste has few candidates, so words like "admin" must not hide a real password.
     String from =
         meta.inherit().getOrDefault(rule.id(), upstream.containsKey(rule.id()) ? rule.id() : null);
     if (from != null) {
       if (!upstream.containsKey(from)) {
         throw new ImportException("rule " + rule.id() + " inherits from unknown rule " + from);
       }
-      merged.addAll(upstream.get(from));
+      for (Allowlist list : upstream.get(from)) {
+        if (!list.regexes().isEmpty()) {
+          merged.add(new Allowlist(list.target(), list.regexes(), List.of()));
+        }
+      }
     }
     return new Rule(
         rule.id(),
@@ -224,9 +254,47 @@ final class RulesImport {
     return result;
   }
 
-  private static List<Allowlist> globalAllowlists(JsonNode node, List<String> notes) {
+  private static List<Allowlist> globalAllowlists(JsonNode node, Meta meta, List<String> notes) {
     Allowlist list = toAllowlist("global", node, notes);
-    return list == null ? List.of() : List.of(list);
+    if (list == null) {
+      return List.of();
+    }
+    List<String> regexes = new ArrayList<>();
+    for (String regex : list.regexes()) {
+      String replacement = meta.globalRegexOverrides().get(regex);
+      if (replacement != null) {
+        notes.add("global: replaced an upstream regex, see globalRegexOverrides in " + META);
+      }
+      regexes.add(replacement != null ? replacement : regex);
+    }
+    return List.of(new Allowlist(list.target(), regexes, list.stopwords()));
+  }
+
+  /** A key this converter does not know could change what a rule means, so it stops the import. */
+  private static void checkKnownKeys(JsonNode gitleaks) {
+    checkKeys("config", gitleaks, TOP_KEYS);
+    checkKeys("global allowlist", gitleaks.path("allowlist"), ALLOWLIST_KEYS);
+    for (JsonNode rule : gitleaks.path("rules")) {
+      String id = rule.path("id").asText();
+      checkKeys("rule " + id, rule, RULE_KEYS);
+      for (JsonNode allowlist : rule.path("allowlists")) {
+        checkKeys("allowlist of " + id, allowlist, ALLOWLIST_KEYS);
+        String condition = allowlist.path("condition").asText("OR");
+        if (!condition.equals("OR") && !condition.equals("AND")) {
+          throw new ImportException("allowlist of " + id + " has an unknown condition");
+        }
+      }
+    }
+  }
+
+  private static void checkKeys(String owner, JsonNode node, Set<String> known) {
+    node.fieldNames()
+        .forEachRemaining(
+            key -> {
+              if (!known.contains(key)) {
+                throw new ImportException(owner + " has an unknown key, review the converter");
+              }
+            });
   }
 
   /**
@@ -288,8 +356,14 @@ final class RulesImport {
     DefaultIndenter indenter = new DefaultIndenter("  ", "\n");
     printer.indentObjectsWith(indenter);
     printer.indentArraysWith(indenter);
-    String json = JSON.writer(printer).writeValueAsString(output);
-    Files.writeString(file, json + "\n", StandardCharsets.UTF_8);
+    String json = JSON.writer(printer).writeValueAsString(output) + "\n";
+    try {
+      RuleSet.load(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)));
+    } catch (RuleSetException e) {
+      // Nothing is written, so a bad curated rule cannot reach the engine.
+      throw new ImportException(e.getMessage());
+    }
+    Files.writeString(file, json, StandardCharsets.UTF_8);
   }
 
   private static String report(

@@ -90,6 +90,31 @@ class RulesImportTest {
   }
 
   @Test
+  void anInvalidCuratedRuleStopsTheImportWithoutWritingOutput() throws IOException {
+    copyInputs();
+    Files.writeString(
+        dir.resolve("tinted-curated.json"),
+        """
+        {"version":1,"rules":[{"id":"BAD ID","name":"N","description":"d","regex":"a",
+        "secretGroup":0,"keywords":[],"entropy":0,"category":"c","severity":"HIGH",
+        "source":"tinted"}]}
+        """);
+
+    assertThatThrownBy(() -> RulesImport.run(dir)).isInstanceOf(RulesImport.ImportException.class);
+    assertThat(Files.exists(dir.resolve("tinted-rules.json"))).isFalse();
+  }
+
+  @Test
+  void anUnknownUpstreamKeyStopsTheImport() throws IOException {
+    copyInputs();
+    Path toml = dir.resolve("gitleaks.toml");
+    Files.writeString(
+        toml, Files.readString(toml).replace("[[rules]]\n", "[[rules]]\nrequired = 1\n"));
+
+    assertThatThrownBy(() -> RulesImport.run(dir)).isInstanceOf(RulesImport.ImportException.class);
+  }
+
+  @Test
   void aMissingInputIsAnErrorNamingTheDirectory() {
     assertThatThrownBy(() -> RulesImport.run(dir))
         .isInstanceOf(RulesImport.ImportException.class)
