@@ -7,6 +7,9 @@ import java.util.Locale;
 
 /** Runs RE2/J rules, skipping any rule whose keywords do not occur in the input. */
 public final class RuleDetector implements Detector {
+  /** Keeps a long single line from making each match rescan the whole input. */
+  private static final int MAX_LINE_CONTEXT = 4096;
+
   private final RuleSet rules;
 
   public RuleDetector(RuleSet rules) {
@@ -33,6 +36,9 @@ public final class RuleDetector implements Detector {
       }
       Matcher matcher = compiled.pattern().matcher(text);
       while (matcher.find()) {
+        if (Thread.currentThread().isInterrupted()) {
+          throw new ScanInterruptedException();
+        }
         int group = secretGroup(rule, matcher);
         int start = matcher.start(group);
         int end = matcher.end(group);
@@ -86,12 +92,19 @@ public final class RuleDetector implements Detector {
   }
 
   private static CharSequence line(CharSequence text, int matchStart, int matchEnd) {
+    // A regex may consume the newline after the secret. That still belongs to the matched line.
+    int lastCharacter = matchEnd;
+    while (lastCharacter > matchStart && text.charAt(lastCharacter - 1) == '\n') {
+      lastCharacter--;
+    }
     int start = matchStart;
-    while (start > 0 && text.charAt(start - 1) != '\n') {
+    int startLimit = Math.max(0, matchStart - MAX_LINE_CONTEXT);
+    while (start > startLimit && text.charAt(start - 1) != '\n') {
       start--;
     }
-    int end = matchEnd;
-    while (end < text.length() && text.charAt(end) != '\n') {
+    int end = lastCharacter;
+    int endLimit = Math.min(text.length(), lastCharacter + MAX_LINE_CONTEXT);
+    while (end < endLimit && text.charAt(end) != '\n') {
       end++;
     }
     return text.subSequence(start, end);
