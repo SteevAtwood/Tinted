@@ -1,6 +1,7 @@
 package dev.tinted.engine.detection;
 
 import com.google.re2j.Matcher;
+import dev.tinted.engine.redaction.Placeholder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -9,6 +10,8 @@ import java.util.Locale;
 public final class RuleDetector implements Detector {
   /** Keeps a long single line from making each match rescan the whole input. */
   private static final int MAX_LINE_CONTEXT = 4096;
+
+  private static final String PLACEHOLDER_KEYWORD = "[[tint:";
 
   private final RuleSet rules;
 
@@ -25,6 +28,7 @@ public final class RuleDetector implements Detector {
   public List<RawMatch> detect(CharSequence text) {
     // Lowercasing can change the length, so this copy is for containment checks only.
     String lower = text.toString().toLowerCase(Locale.ROOT);
+    List<int[]> placeholders = placeholderSpans(text, lower);
     List<RawMatch> matches = new ArrayList<>();
     for (RuleSet.CompiledRule compiled : rules.compiled()) {
       if (Thread.currentThread().isInterrupted()) {
@@ -42,7 +46,7 @@ public final class RuleDetector implements Detector {
         int group = secretGroup(rule, matcher);
         int start = matcher.start(group);
         int end = matcher.end(group);
-        if (start < 0 || end <= start) {
+        if (start < 0 || end <= start || insidePlaceholder(placeholders, start, end)) {
           continue;
         }
         if (rule.entropy() > 0 && Entropy.shannon(text, start, end) <= rule.entropy()) {
@@ -55,6 +59,26 @@ public final class RuleDetector implements Detector {
       }
     }
     return matches;
+  }
+
+  /**
+   * Already redacted text must stay quiet, or redacting twice would nest placeholders. This belongs
+   * to the engine and not the policy, so no policy can turn it off.
+   */
+  private static List<int[]> placeholderSpans(CharSequence text, String lower) {
+    if (!lower.contains(PLACEHOLDER_KEYWORD)) {
+      return List.of();
+    }
+    List<int[]> spans = new ArrayList<>();
+    Matcher matcher = Placeholder.pattern().matcher(text);
+    while (matcher.find()) {
+      spans.add(new int[] {matcher.start(), matcher.end()});
+    }
+    return spans;
+  }
+
+  private static boolean insidePlaceholder(List<int[]> placeholders, int start, int end) {
+    return placeholders.stream().anyMatch(span -> span[0] <= start && end <= span[1]);
   }
 
   private static boolean allowed(
