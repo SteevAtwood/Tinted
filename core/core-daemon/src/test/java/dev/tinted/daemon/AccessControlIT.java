@@ -1,7 +1,9 @@
 package dev.tinted.daemon;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
 import java.net.Socket;
 import java.net.SocketException;
 import java.net.http.HttpRequest;
@@ -10,6 +12,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Order;
@@ -240,6 +243,61 @@ class AccessControlIT {
         socket.close();
       }
     }
+  }
+
+  /** Otherwise a client that pipelines requests and never reads holds a connection for good. */
+  @Test
+  void aRejectedRequestLosesItsConnection() throws Exception {
+    String withoutToken = "GET /v1/health HTTP/1.1\r\nHost: " + host() + "\r\n\r\n";
+    String withOrigin =
+        "GET /v1/health HTTP/1.1\r\nHost: " + host() + "\r\nOrigin: null\r\n" + bearer() + "\r\n";
+
+    // raw() reads to end of stream and fails if the server keeps the connection open.
+    assertThat(daemon.raw(withoutToken)).startsWith("HTTP/1.1 401");
+    assertThat(daemon.raw(withOrigin)).startsWith("HTTP/1.1 403");
+  }
+
+  @Test
+  void aSilentConnectionIsClosedAfterTheRequestTimeLimit() throws Exception {
+    try (Socket socket = new Socket("127.0.0.1", daemon.port)) {
+      socket.setSoTimeout(8_000);
+
+      int read;
+      try {
+        read = socket.getInputStream().read();
+      } catch (SocketException e) {
+        read = -1;
+      }
+
+      assertThat(read).isEqualTo(-1);
+    }
+  }
+
+  @Test
+  void connectionsOverTheCapAreRefusedAndTheServerRecovers() throws Exception {
+    List<Socket> held = new ArrayList<>();
+    try {
+      for (int i = 0; i < 128; i++) {
+        held.add(new Socket("127.0.0.1", daemon.port));
+      }
+
+      assertThatThrownBy(() -> daemon.get("/v1/health")).isInstanceOf(IOException.class);
+    } finally {
+      for (Socket socket : held) {
+        socket.close();
+      }
+    }
+
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+    int status = 0;
+    while (status != 200 && System.nanoTime() < deadline) {
+      try {
+        status = daemon.get("/v1/health").statusCode();
+      } catch (IOException e) {
+        TimeUnit.MILLISECONDS.sleep(100);
+      }
+    }
+    assertThat(status).isEqualTo(200);
   }
 
   @Test

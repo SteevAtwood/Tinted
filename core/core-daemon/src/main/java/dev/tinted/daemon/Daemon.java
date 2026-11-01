@@ -45,9 +45,12 @@ public final class Daemon {
     // The server reads these once, when it first loads. Without nodelay, small writes wait on
     // Nagle's algorithm and the delayed ACK, which alone can break the event stream's target.
     System.setProperty("sun.net.httpserver.nodelay", "true");
-    // Reading a request blocks a thread, so these bound what a local process can hold open before
-    // it has shown any token. A response has no limit, because the event stream never ends.
+    // Reading a request blocks a thread, so these limit how long a connection can stay open before
+    // it has shown a token, and the threads that can cost. clockTick is how often the server looks
+    // for silent connections. A local process can still fill the cap again and again, which shows
+    // up as the error state. A response has no limit, because the event stream never ends.
     System.setProperty("sun.net.httpserver.maxReqTime", "5");
+    System.setProperty("sun.net.httpserver.clockTick", "1000");
     System.setProperty("jdk.httpserver.maxConnections", "128");
   }
 

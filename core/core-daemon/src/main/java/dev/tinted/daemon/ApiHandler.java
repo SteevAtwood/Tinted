@@ -90,6 +90,10 @@ final class ApiHandler implements HttpHandler {
       checkToken(exchange);
       route(exchange).endpoint().serve(exchange);
     } catch (ApiError.Failure e) {
+      if (e.error == ApiError.UNAUTHORIZED || e.error == ApiError.FORBIDDEN) {
+        // A caller without access gets no connection to keep, or to fill with unread responses.
+        exchange.getResponseHeaders().set("Connection", "close");
+      }
       sendError(exchange, e.error);
     } catch (IOException e) {
       // The client went away, so nobody is left to answer.
