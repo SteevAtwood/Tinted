@@ -1,0 +1,1 @@
+Cookie: session=eyJ0eXAiOiJKV1QifQ.eyJuYW1lIjoiZmFrZSBUSU5URUQifQ.tintedFAKE-9876543210_zyxwvutsrq; Path=/

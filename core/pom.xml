@@ -33,6 +33,8 @@
     <project.build.outputTimestamp>2026-01-01T00:00:00Z</project.build.outputTimestamp>
 
     <!-- Libraries. Exact versions only. -->
+    <re2j.version>1.8</re2j.version>
+    <jackson.version>2.22.4</jackson.version>
     <junit.version>5.14.4</junit.version>
     <assertj.version>3.27.7</assertj.version>
 
@@ -47,6 +49,7 @@
     <maven-deploy-plugin.version>3.2.0</maven-deploy-plugin.version>
     <maven-site-plugin.version>3.22.0</maven-site-plugin.version>
     <maven-enforcer-plugin.version>3.6.3</maven-enforcer-plugin.version>
+    <maven-shade-plugin.version>3.6.2</maven-shade-plugin.version>
     <spotless-maven-plugin.version>3.10.4</spotless-maven-plugin.version>
     <!-- 1.37.0 fails inside spotless-maven-plugin 3.10.4 (InvocationTargetException). Bump both together. -->
     <google-java-format.version>1.36.0</google-java-format.version>
@@ -58,6 +61,18 @@
         <groupId>dev.tinted</groupId>
         <artifactId>core-engine</artifactId>
         <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.google.re2j</groupId>
+        <artifactId>re2j</artifactId>
+        <version>${re2j.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.fasterxml.jackson</groupId>
+        <artifactId>jackson-bom</artifactId>
+        <version>${jackson.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
       </dependency>
       <dependency>
         <groupId>org.junit</groupId>
@@ -127,6 +142,11 @@
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-enforcer-plugin</artifactId>
           <version>${maven-enforcer-plugin.version}</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-shade-plugin</artifactId>
+          <version>${maven-shade-plugin.version}</version>
         </plugin>
         <plugin>
           <groupId>com.diffplug.spotless</groupId>

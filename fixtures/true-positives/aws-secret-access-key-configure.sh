@@ -1,0 +1,1 @@
+aws configure set aws_secret_access_key TINTEDfake/Secret+Key0123456789abcdefGHI

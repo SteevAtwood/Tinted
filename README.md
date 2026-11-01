@@ -4,7 +4,7 @@ A local screen protector for AI tools. Tinted watches what you copy, and when th
 
 Everything runs on your machine. Tinted sends nothing anywhere: no servers, no accounts, no telemetry.
 
-> **Status: pre-alpha, Phase 0 (repository scaffold).** Nothing is detected or protected yet. The build, the empty core modules, and an inert pill window exist so later phases have somewhere to land. See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) for the roadmap.
+> **Status: pre-alpha, Phase 1 (detection engine).** A command-line scanner finds secrets in text with a hand-written rule set. Nothing protects your clipboard yet, and the app is still an inert pill window. See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) for the roadmap.
 
 ## How it will work
 
@@ -43,6 +43,9 @@ The pinned versions apply only inside this folder.
 ```bash
 # core
 cd core && mvn -B verify          # or ./mvnw -B verify without mise
+
+# scan text for secrets; prints metadata only, never the value (exit 0 clean, 1 findings, 2 error)
+java -jar core/core-cli/target/core-cli.jar scan < some-file
 
 # app
 cd app && npm ci

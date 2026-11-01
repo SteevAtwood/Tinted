@@ -1,0 +1,2 @@
+$ aws configure set aws_access_key_id ASIATINTEDFAKE765432 --profile tmp
+$ aws s3 ls
