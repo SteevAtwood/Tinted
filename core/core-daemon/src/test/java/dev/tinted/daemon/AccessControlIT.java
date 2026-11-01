@@ -162,7 +162,7 @@ class AccessControlIT {
   }
 
   @Test
-  void twoHostHeadersGet403() throws Exception {
+  void twoHostHeadersAreRefused() throws Exception {
     String response =
         daemon.raw(
             "GET /v1/health HTTP/1.1\r\nHost: "
@@ -173,7 +173,8 @@ class AccessControlIT {
                 + bearer()
                 + "Connection: close\r\n\r\n");
 
-    assertThat(response).startsWith("HTTP/1.1 403");
+    // Newer Java 21 updates refuse this inside the JDK server, before the pipeline sees it.
+    assertThat(response).matches("(?s)HTTP/1\\.1 (400|403) .*");
   }
 
   @Test
