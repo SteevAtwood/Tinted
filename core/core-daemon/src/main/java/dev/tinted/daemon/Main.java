@@ -88,7 +88,8 @@ public final class Main {
             policy.id(),
             rules.rules(),
             policy.maxInputBytes(),
-            Daemon.CHECK_TIMEOUT));
+            Daemon.CHECK_TIMEOUT,
+            policy::actionFor));
   }
 
   private static Policy loadPolicy(Path file) throws IOException {

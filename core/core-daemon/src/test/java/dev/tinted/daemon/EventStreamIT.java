@@ -58,7 +58,7 @@ class EventStreamIT {
           .containsExactly("id", "timestamp", "source", "action", "findings", "durationMicros");
       assertThat(event.get("findings").get(0).fieldNames())
           .toIterable()
-          .containsExactly("ruleId", "category", "severity", "fingerprint");
+          .containsExactly("ruleId", "category", "severity", "fingerprint", "action");
       assertThat(event.get("action").asText()).isEqualTo("REDACT");
       assertThat(event.get("source").asText()).isEqualTo("CLIPBOARD");
       assertThat(data.contains(AWS_KEY)).as("event contains the secret").isFalse();

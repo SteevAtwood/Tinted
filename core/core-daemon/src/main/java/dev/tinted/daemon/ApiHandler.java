@@ -14,6 +14,8 @@ import dev.tinted.daemon.ApiTypes.RuleBody;
 import dev.tinted.daemon.ApiTypes.RulesResponse;
 import dev.tinted.daemon.ApiTypes.ShutdownResponse;
 import dev.tinted.daemon.ApiTypes.StatusResponse;
+import dev.tinted.engine.model.Action;
+import dev.tinted.engine.model.Finding;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -23,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * The request pipeline. Checks run cheapest first and the first failure ends the request, so
@@ -45,7 +48,12 @@ final class ApiHandler implements HttpHandler {
   private record Route(String method, Endpoint endpoint) {}
 
   /** Passed in, so this class does not depend on the lifecycle that owns it. */
-  record Info(String version, String policyId, List<RuleBody> rules, int maxInputBytes) {
+  record Info(
+      String version,
+      String policyId,
+      List<RuleBody> rules,
+      int maxInputBytes,
+      Function<Finding, Action> actionFor) {
     Info {
       rules = List.copyOf(rules);
     }
@@ -82,6 +90,7 @@ final class ApiHandler implements HttpHandler {
             "/v1/rules", new Route("GET", this::rules),
             "/v1/mode", new Route("POST", this::mode),
             "/v1/check", new Route("POST", this::check),
+            "/v1/redact", new Route("POST", this::redact),
             "/v1/events", new Route("GET", events::stream),
             "/v1/shutdown", new Route("POST", this::shutdown));
   }
@@ -187,6 +196,22 @@ final class ApiHandler implements HttpHandler {
   }
 
   private void check(HttpExchange exchange) throws IOException {
+    CheckRequest request = readTextRequest(exchange);
+    sendJson(
+        exchange,
+        200,
+        CheckResponse.of(checker.check(request.text(), request.source()), info.actionFor()));
+  }
+
+  private void redact(HttpExchange exchange) throws IOException {
+    CheckRequest request = readTextRequest(exchange);
+    sendJson(
+        exchange,
+        200,
+        CheckResponse.of(checker.redact(request.text(), request.source()), info.actionFor()));
+  }
+
+  private CheckRequest readTextRequest(HttpExchange exchange) throws IOException {
     // Text that fits the policy's limit must fit the body limit however the client escaped it. The
     // engine then checks the decoded text against the limit itself.
     int limit = info.maxInputBytes() * MAX_ESCAPE_FACTOR + CHECK_ENVELOPE_BYTES;
@@ -194,7 +219,7 @@ final class ApiHandler implements HttpHandler {
     if (request.text() == null || request.source() == null) {
       throw new ApiError.Failure(ApiError.BAD_REQUEST);
     }
-    sendJson(exchange, 200, CheckResponse.of(checker.check(request.text(), request.source())));
+    return request;
   }
 
   private void shutdown(HttpExchange exchange) throws IOException {

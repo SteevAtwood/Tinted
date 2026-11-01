@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.tinted.engine.DefaultGuardEngine;
 import dev.tinted.engine.GuardEngine;
 import dev.tinted.engine.detection.RuleSet;
+import dev.tinted.engine.model.Action;
+import dev.tinted.engine.model.Finding;
 import dev.tinted.engine.policy.Policy;
 import dev.tinted.engine.policy.PolicyLoader;
 import java.io.ByteArrayInputStream;
@@ -22,6 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 /** A real daemon on a loopback port with temp directories, and a client for it. */
@@ -56,10 +59,21 @@ final class TestDaemon implements AutoCloseable {
         dir,
         new DefaultGuardEngine(RULES, policy, salt()),
         policy.maxInputBytes(),
-        Daemon.CHECK_TIMEOUT);
+        Daemon.CHECK_TIMEOUT,
+        policy::actionFor);
   }
 
   static TestDaemon with(Path dir, GuardEngine engine, int maxInputBytes, Duration timeout)
+      throws Exception {
+    return with(dir, engine, maxInputBytes, timeout, finding -> Action.WARN);
+  }
+
+  private static TestDaemon with(
+      Path dir,
+      GuardEngine engine,
+      int maxInputBytes,
+      Duration timeout,
+      Function<Finding, Action> actionFor)
       throws Exception {
     Captured.start();
     Path data = dir.resolve("data");
@@ -67,7 +81,7 @@ final class TestDaemon implements AutoCloseable {
     Daemon daemon =
         Daemon.start(
             new Daemon.Config(
-                data, logs, engine, "default", RULES.rules(), maxInputBytes, timeout));
+                data, logs, engine, "default", RULES.rules(), maxInputBytes, timeout, actionFor));
     daemon.publish();
     return new TestDaemon(daemon, data, logs);
   }

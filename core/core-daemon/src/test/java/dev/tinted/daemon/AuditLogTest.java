@@ -28,7 +28,9 @@ class AuditLogTest {
         "2026-01-01T00:00:00Z",
         Source.CLIPBOARD,
         Action.REDACT,
-        List.of(new AuditEvent.AuditFinding("rule", "category", Severity.HIGH, "0123456789abcdef")),
+        List.of(
+            new AuditEvent.AuditFinding(
+                "rule", "category", Severity.HIGH, "0123456789abcdef", Action.REDACT)),
         12);
   }
 

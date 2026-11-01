@@ -6,6 +6,7 @@ import dev.tinted.engine.audit.AuditEvent;
 import dev.tinted.engine.audit.AuditSink;
 import dev.tinted.engine.model.Action;
 import dev.tinted.engine.model.Decision;
+import dev.tinted.engine.model.Finding;
 import dev.tinted.engine.model.GuardInput;
 import dev.tinted.engine.model.Source;
 import java.io.IOException;
@@ -14,6 +15,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
@@ -22,6 +24,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
 
 /** Runs one check under its deadline, then records it. Owns the mode. */
 final class Checker implements AutoCloseable {
@@ -34,6 +37,7 @@ final class Checker implements AutoCloseable {
   private final Duration timeout;
   private final Counters counters;
   private final List<AuditSink> sinks;
+  private final Function<Finding, Action> actionFor;
   private final ExecutorService scans;
   private final AtomicLong nextEventId = new AtomicLong();
   private volatile Mode mode = Mode.ON;
@@ -43,12 +47,14 @@ final class Checker implements AutoCloseable {
       String policyId,
       Duration timeout,
       Counters counters,
-      List<AuditSink> sinks) {
+      List<AuditSink> sinks,
+      Function<Finding, Action> actionFor) {
     this.engine = engine;
     this.policyId = policyId;
     this.timeout = timeout;
     this.counters = counters;
     this.sinks = List.copyOf(sinks);
+    this.actionFor = actionFor;
     // A scan that missed its deadline keeps its thread until the engine notices the interrupt. The
     // bounds stop a burst of those from taking every core.
     int threads = Math.max(2, Runtime.getRuntime().availableProcessors() / 2);
@@ -77,25 +83,37 @@ final class Checker implements AutoCloseable {
       return new Decision(Action.ALLOW, List.of(), Optional.empty(), policyId, 0, 0);
     }
     counters.scans.increment();
-    Decision decision = evaluate(new GuardInput(text, source, policyId));
+    GuardInput input = new GuardInput(text, source, policyId);
+    Decision decision = run(() -> engine.evaluate(input), text.length());
     counters.record(decision);
     // A check that found nothing is not an event: the log should not become a timeline of copies.
     if (!decision.findings().isEmpty()) {
-      publish(AuditEvent.of(nextEventId.incrementAndGet(), Instant.now(), source, decision));
+      publish(
+          AuditEvent.of(nextEventId.incrementAndGet(), Instant.now(), source, decision, actionFor));
     }
     return decision;
   }
 
-  private Decision evaluate(GuardInput input) {
+  /**
+   * The user pressed Clean. Works in any mode, because the choice is theirs. The check that found
+   * these secrets was already recorded, so this adds no event and no second count on the feed.
+   */
+  Decision redact(String text, Source source) {
+    counters.redactions.increment();
+    GuardInput input = new GuardInput(text, source, policyId);
+    return run(() -> engine.redactAll(input), text.length());
+  }
+
+  private Decision run(Callable<Decision> work, int chars) {
     Future<Decision> scan;
     try {
-      scan = scans.submit(() -> engine.evaluate(input));
+      scan = scans.submit(work);
     } catch (RejectedExecutionException e) {
       counters.busy.increment();
       throw new ApiError.Failure(ApiError.BUSY);
     }
     try {
-      return scan.get(deadline(timeout, input.text().length()).toMillis(), TimeUnit.MILLISECONDS);
+      return scan.get(deadline(timeout, chars).toMillis(), TimeUnit.MILLISECONDS);
     } catch (TimeoutException e) {
       scan.cancel(true);
       counters.timeouts.increment();

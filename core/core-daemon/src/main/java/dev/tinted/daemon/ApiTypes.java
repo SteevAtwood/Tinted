@@ -7,6 +7,7 @@ import dev.tinted.engine.model.Finding;
 import dev.tinted.engine.model.Severity;
 import dev.tinted.engine.model.Source;
 import java.util.List;
+import java.util.function.Function;
 
 /** JSON bodies of the API. Responses are built field by field, never from a whole engine type. */
 final class ApiTypes {
@@ -26,7 +27,13 @@ final class ApiTypes {
   record ModeRequest(Mode mode) {}
 
   record FindingBody(
-      String ruleId, String category, Severity severity, int start, int end, String fingerprint) {}
+      String ruleId,
+      String category,
+      Severity severity,
+      int start,
+      int end,
+      String fingerprint,
+      Action action) {}
 
   @JsonInclude(JsonInclude.Include.NON_NULL)
   record CheckResponse(
@@ -35,18 +42,18 @@ final class ApiTypes {
       String redactedText,
       String policyId,
       long durationNanos) {
-    static CheckResponse of(Decision decision) {
+    static CheckResponse of(Decision decision, Function<Finding, Action> actionFor) {
       return new CheckResponse(
           decision.action(),
-          decision.findings().stream().map(CheckResponse::body).toList(),
+          decision.findings().stream().map(f -> body(f, actionFor.apply(f))).toList(),
           decision.redactedText().orElse(null),
           decision.policyId(),
           decision.durationNanos());
     }
 
-    private static FindingBody body(Finding f) {
+    private static FindingBody body(Finding f, Action action) {
       return new FindingBody(
-          f.ruleId(), f.category(), f.severity(), f.start(), f.end(), f.fingerprint());
+          f.ruleId(), f.category(), f.severity(), f.start(), f.end(), f.fingerprint(), action);
     }
 
     @Override

@@ -9,6 +9,7 @@ final class Counters {
   record Snapshot(
       long checks,
       long scans,
+      long redactions,
       long skippedOff,
       long allow,
       long warn,
@@ -24,6 +25,7 @@ final class Counters {
 
   final LongAdder checks = new LongAdder();
   final LongAdder scans = new LongAdder();
+  final LongAdder redactions = new LongAdder();
   final LongAdder skippedOff = new LongAdder();
   final LongAdder timeouts = new LongAdder();
   final LongAdder busy = new LongAdder();
@@ -52,6 +54,7 @@ final class Counters {
     return new Snapshot(
         checks.sum(),
         scans.sum(),
+        redactions.sum(),
         skippedOff.sum(),
         allow.sum(),
         warn.sum(),
