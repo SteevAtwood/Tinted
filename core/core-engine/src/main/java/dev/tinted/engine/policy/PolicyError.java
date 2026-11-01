@@ -4,6 +4,6 @@ package dev.tinted.engine.policy;
 public record PolicyError(String path, String problem) {
   @Override
   public String toString() {
-    return path + ": " + problem;
+    return path.isEmpty() ? problem : path + ": " + problem;
   }
 }

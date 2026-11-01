@@ -172,13 +172,22 @@ public final class PolicyLoader {
     }
     checkKeys(match, path + "/match", MATCH_KEYS);
     Set<Severity> severities = severities(match.get("severity"), path + "/match/severity");
-    Set<String> categories = strings(match.get("category"), path + "/match/category");
-    Set<String> ruleIds = strings(match.get("ruleId"), path + "/match/ruleId");
+    Set<String> categories = matchStrings(match.get("category"), path + "/match/category");
+    Set<String> ruleIds = matchStrings(match.get("ruleId"), path + "/match/ruleId");
     if (severities.isEmpty() && categories.isEmpty() && ruleIds.isEmpty()) {
       error(path + "/match", "must set severity, category, or ruleId");
       return null;
     }
     return action == null ? null : new PolicyRule(severities, categories, ruleIds, action);
+  }
+
+  /** An empty array would widen the rule by removing its condition, so it is an error. */
+  private Set<String> matchStrings(JsonNode node, String path) {
+    if (node != null && node.isArray() && node.isEmpty()) {
+      error(path, "must be a non-empty array");
+      return Set.of();
+    }
+    return strings(node, path);
   }
 
   private Set<Severity> severities(JsonNode node, String path) {
@@ -255,7 +264,12 @@ public final class PolicyLoader {
         error(path + "/" + index, "must be a string");
       } else {
         try {
-          values.add(Pattern.compile(value.textValue()));
+          Pattern pattern = Pattern.compile(value.textValue());
+          if (pattern.matcher("").find()) {
+            error(path + "/" + index, "matches empty text, so it would allowlist every secret");
+          } else {
+            values.add(pattern);
+          }
         } catch (PatternSyntaxException e) {
           error(path + "/" + index, "is not a regex RE2/J can compile");
         }

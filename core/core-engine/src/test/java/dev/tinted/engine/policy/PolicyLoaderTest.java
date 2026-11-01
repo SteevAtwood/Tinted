@@ -128,6 +128,26 @@ class PolicyLoaderTest {
             valid("{\"regexes\":[\"ok\",\"(" + CANARY + "\"]}", RULES),
             "/allowlist/regexes/1"),
         Arguments.of(
+            "regex matching everything",
+            valid("{\"regexes\":[\".*\"]}", RULES),
+            "/allowlist/regexes/0"),
+        Arguments.of("empty regex", valid("{\"regexes\":[\"\"]}", RULES), "/allowlist/regexes/0"),
+        Arguments.of(
+            "regex with an empty branch",
+            valid("{\"regexes\":[\"foo|\"]}", RULES),
+            "/allowlist/regexes/0"),
+        Arguments.of(
+            "empty category",
+            valid(
+                ALLOW,
+                "[{\"match\":{\"severity\":[\"HIGH\"],\"category\":[]},\"action\":\"WARN\"}]"),
+            "/rules/0/match/category"),
+        Arguments.of(
+            "empty rule id list",
+            valid(
+                ALLOW, "[{\"match\":{\"severity\":[\"HIGH\"],\"ruleId\":[]},\"action\":\"WARN\"}]"),
+            "/rules/0/match/ruleId"),
+        Arguments.of(
             "blank rule id", valid("{\"ruleIds\":[\" \"]}", RULES), "/allowlist/ruleIds/0"));
   }
 
