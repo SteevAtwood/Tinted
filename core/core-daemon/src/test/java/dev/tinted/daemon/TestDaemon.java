@@ -67,7 +67,7 @@ final class TestDaemon implements AutoCloseable {
     Daemon daemon =
         Daemon.start(
             new Daemon.Config(
-                data, logs, engine, "default", RULES.rules().size(), maxInputBytes, timeout));
+                data, logs, engine, "default", RULES.rules(), maxInputBytes, timeout));
     daemon.publish();
     return new TestDaemon(daemon, data, logs);
   }

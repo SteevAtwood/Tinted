@@ -284,6 +284,7 @@ Semantics:
 |---|---|---|
 | `GET` | `/v1/health` | `{ "status": "ok", "version": "...", "mode": "ON" }` |
 | `GET` | `/v1/status` | mode, version, policyId, ruleCount, maxInputBytes, counters since start |
+| `GET` | `/v1/rules` | `{ "rules": [{ "id": "...", "name": "..." }] }`, the short names the feed shows |
 | `POST` | `/v1/mode` | `{ "mode": "ON" \| "OFF" }` → new status |
 | `POST` | `/v1/check` | `{ "text": "...", "source": "CLIPBOARD" }` → `Decision` JSON (redactedText included only for REDACT) |
 | `GET` | `/v1/events` | SSE stream of `AuditEvent` (metadata only); at most 8 subscribers, then `503` |

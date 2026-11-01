@@ -371,6 +371,19 @@ class CheckEndpointIT {
   }
 
   @Test
+  void rulesListsEveryRuleByIdAndShortName() throws Exception {
+    try (TestDaemon daemon = TestDaemon.real(dir)) {
+      JsonNode rules = json(daemon.get("/v1/rules")).get("rules");
+
+      assertThat(rules.size()).isEqualTo(json(daemon.get("/v1/status")).get("ruleCount").asInt());
+      JsonNode first = rules.get(0);
+      assertThat(first.fieldNames()).toIterable().containsExactly("id", "name");
+      assertThat(rules.findValuesAsText("id")).contains("aws-access-key-id");
+      assertThat(rules.findValuesAsText("name")).contains("AWS access key");
+    }
+  }
+
+  @Test
   void healthReportsStatusVersionAndMode() throws Exception {
     try (TestDaemon daemon = TestDaemon.real(dir)) {
       JsonNode health = json(daemon.get("/v1/health"));

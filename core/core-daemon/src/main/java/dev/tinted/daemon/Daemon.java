@@ -3,6 +3,7 @@ package dev.tinted.daemon;
 import com.sun.net.httpserver.HttpServer;
 import dev.tinted.engine.GuardEngine;
 import dev.tinted.engine.audit.AuditSink;
+import dev.tinted.engine.detection.Rule;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
@@ -60,7 +61,7 @@ public final class Daemon {
       Path logDir,
       GuardEngine engine,
       String policyId,
-      int ruleCount,
+      List<Rule> rules,
       int maxInputBytes,
       Duration checkTimeout) {}
 
@@ -111,7 +112,10 @@ public final class Daemon {
             port,
             token,
             new ApiHandler.Info(
-                version, config.policyId(), config.ruleCount(), config.maxInputBytes()),
+                version,
+                config.policyId(),
+                config.rules().stream().map(r -> new ApiTypes.RuleBody(r.id(), r.name())).toList(),
+                config.maxInputBytes()),
             counters,
             checker,
             events,
