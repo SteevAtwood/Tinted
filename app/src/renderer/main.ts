@@ -4,10 +4,11 @@ import './styles/tokens.css';
 import './styles/pill.css';
 import { t } from '../shared/i18n';
 import type { Snapshot } from '../shared/ipc';
-import { announcement, footerToday, panelSubheader, pillView, rowView } from './view';
+import { announcement, footerToday, panelSubheader, pillView, rowView, toastView } from './view';
 
 const DRAG_THRESHOLD_PX = 3;
 const CLOCK_REFRESH_MS = 30_000;
+const TOAST_MS = 6000;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 function element<T extends Element>(selector: string, root: ParentNode = document): T {
@@ -23,10 +24,14 @@ const pill = element<HTMLElement>('.pill');
 const panel = element<HTMLElement>('.panel');
 const feed = element<HTMLElement>('.feed');
 const announcer = element<HTMLElement>('.announcer');
+const toast = element<HTMLElement>('.toast');
 
 let latest: Snapshot | null = null;
 let lastPulseSeq = 0;
 let lastAnnounced = '';
+let shownToastSeq = 0;
+let toastDismissedSeq = 0;
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
 function setShield(root: HTMLElement, state: string): void {
   element<SVGUseElement>('.shield use', root).setAttribute(
@@ -47,6 +52,56 @@ function shieldIcon(): SVGElement {
   use.setAttribute('href', '#shield');
   svg.append(use);
   return svg;
+}
+
+function actionButton(label: string, onClick: () => void): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+function rowActions(canClean: boolean, canUndo: boolean): HTMLElement {
+  const actions = document.createElement('div');
+  actions.className = 'row-actions';
+  if (canClean) {
+    actions.append(
+      actionButton(t('action.clean'), () => api.clean()),
+      actionButton(t('action.keep'), () => api.keep()),
+    );
+  }
+  if (canUndo) {
+    actions.append(actionButton(t('action.undo'), () => api.undo()));
+  }
+  return actions;
+}
+
+function renderToast(snapshot: Snapshot): void {
+  const view = toastView(snapshot);
+  const dismissed = !view || view.seq === toastDismissedSeq;
+  toast.hidden = dismissed || snapshot.expanded;
+  if (!view || dismissed) {
+    return;
+  }
+  setText('.toast-text', toast, view.text);
+  const action = element<HTMLButtonElement>('.toast-action', toast);
+  action.textContent = view.actionLabel;
+  action.dataset['action'] = view.action;
+  if (view.seq !== shownToastSeq) {
+    shownToastSeq = view.seq;
+    armToastTimer();
+  }
+}
+
+function armToastTimer(): void {
+  if (toastTimer) {
+    clearTimeout(toastTimer);
+  }
+  toastTimer = setTimeout(() => {
+    toastDismissedSeq = shownToastSeq;
+    toast.hidden = true;
+  }, TOAST_MS);
 }
 
 function renderFeed(snapshot: Snapshot, now: number): void {
@@ -82,7 +137,16 @@ function renderFeed(snapshot: Snapshot, now: number): void {
       const outcome = document.createElement('div');
       outcome.className = 'row-second';
       outcome.textContent = view.outcome;
+      if (view.placeholder) {
+        const placeholder = document.createElement('span');
+        placeholder.className = 'placeholder';
+        placeholder.textContent = view.placeholder;
+        outcome.append(placeholder);
+      }
       item.append(first, outcome);
+      if (view.canClean || view.canUndo) {
+        item.append(rowActions(view.canClean, view.canUndo));
+      }
       return item;
     }),
   );
@@ -124,6 +188,7 @@ function render(snapshot: Snapshot): void {
   setText('.today', panel, footerToday(snapshot, now));
   setText('.open-audit', panel, t('footer.openAudit'));
   renderFeed(snapshot, now);
+  renderToast(snapshot);
 
   if (snapshot.pulse && snapshot.pulse.seq !== lastPulseSeq) {
     lastPulseSeq = snapshot.pulse.seq;
@@ -150,7 +215,7 @@ pill.addEventListener('animationend', (event) => {
   }
 });
 
-for (const surface of [pill, panel]) {
+for (const surface of [pill, panel, toast]) {
   surface.addEventListener('pointerenter', () => api.setPointerInside(true));
   surface.addEventListener('pointerleave', () => api.setPointerInside(false));
 }
@@ -192,6 +257,23 @@ pill.addEventListener('pointerup', () => {
 
 pill.addEventListener('pointercancel', () => {
   press = null;
+});
+
+// Hovering a toast keeps it, and leaving gives it the full time again.
+toast.addEventListener('pointerenter', () => {
+  if (toastTimer) {
+    clearTimeout(toastTimer);
+    toastTimer = null;
+  }
+});
+toast.addEventListener('pointerleave', () => armToastTimer());
+element('.toast-text', toast).addEventListener('click', () => api.setExpanded(true));
+element<HTMLButtonElement>('.toast-action', toast).addEventListener('click', (event) => {
+  if ((event.currentTarget as HTMLButtonElement).dataset['action'] === 'clean') {
+    api.clean();
+  } else {
+    api.undo();
+  }
 });
 
 element('.retry', pill).addEventListener('click', () => api.retry());

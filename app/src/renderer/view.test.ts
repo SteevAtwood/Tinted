@@ -9,6 +9,7 @@ import {
   panelSubheader,
   pillView,
   rowView,
+  toastView,
 } from './view';
 
 const NOW = 1_000_000_000;
@@ -23,6 +24,7 @@ const SNAPSHOT: Snapshot = {
   today: { day: localDay(NOW), hidden: 0, warnings: 0 },
   expanded: false,
   pulse: null,
+  toast: null,
 };
 
 const ROW: FeedRow = {
@@ -32,6 +34,10 @@ const ROW: FeedRow = {
   action: 'REDACT',
   source: 'clipboard',
   at: NOW - 120_000,
+  status: 'found',
+  placeholder: null,
+  canClean: true,
+  canUndo: false,
 };
 
 describe('pill words', () => {
@@ -117,13 +123,66 @@ describe('panel words', () => {
       source: 'clipboard',
       age: '2m',
       outcome: 'Not changed',
+      placeholder: null,
+      canClean: true,
+      canUndo: false,
     });
     expect(rowView({ ...ROW, action: 'WARN' }, NOW).action).toBe('warn');
     expect(rowView({ ...ROW, action: 'BLOCK' }, NOW).action).toBe('block');
   });
 
-  it('announces the newest finding by name', () => {
+  it('shows the placeholder of a secret the user cleaned', () => {
+    const placeholder = '[[TINT:AWS_ACCESS_KEY_ID:abcdef]]';
+    const view = rowView({ ...ROW, status: 'cleaned', placeholder, canClean: false }, NOW);
+
+    expect(view).toMatchObject({ outcome: 'Cleaned · ', placeholder, canClean: false });
+  });
+
+  it('says so when a secret was cleaned automatically', () => {
+    const view = rowView({ ...ROW, status: 'autoCleaned', canClean: false, canUndo: true }, NOW);
+
+    expect(view).toMatchObject({
+      outcome: 'Clipboard cleaned automatically',
+      placeholder: null,
+      canUndo: true,
+    });
+  });
+});
+
+describe('toast', () => {
+  const toast = (kind: 'found' | 'hidden', count = 1): Snapshot => ({
+    ...SNAPSHOT,
+    toast: { seq: 4, kind, ruleName: 'AWS access key', count },
+  });
+
+  it('is absent without a toast', () => {
+    expect(toastView(SNAPSHOT)).toBeNull();
     expect(announcement(SNAPSHOT)).toBe('');
-    expect(announcement({ ...SNAPSHOT, feed: [ROW] })).toBe('AWS access key found');
+  });
+
+  it('offers Clean for a secret in the clipboard', () => {
+    expect(toastView(toast('found'))).toEqual({
+      seq: 4,
+      text: 'AWS access key found',
+      action: 'clean',
+      actionLabel: 'Clean',
+    });
+  });
+
+  it('offers Undo after a clean', () => {
+    expect(toastView(toast('hidden'))).toMatchObject({
+      text: 'AWS access key hidden',
+      action: 'undo',
+      actionLabel: 'Undo',
+    });
+  });
+
+  it('counts when there are several', () => {
+    expect(toastView(toast('found', 3))?.text).toBe('3 secrets found');
+    expect(toastView(toast('hidden', 3))?.text).toBe('3 secrets hidden');
+  });
+
+  it('is what VoiceOver says', () => {
+    expect(announcement(toast('hidden'))).toBe('AWS access key hidden');
   });
 });
