@@ -91,7 +91,13 @@ public final class Main {
       }
     }
     try {
-      Policy policy = policyFile != null ? loadPolicy(policyFile) : PolicyLoader.bundled();
+      Policy policy;
+      try {
+        policy = policyFile != null ? loadPolicy(policyFile) : PolicyLoader.bundled();
+      } catch (IOException e) {
+        err.println("cannot read policy " + policyFile);
+        return EXIT_ERROR;
+      }
       byte[] bytes = in.readNBytes(policy.maxInputBytes() + 1);
       if (bytes.length > policy.maxInputBytes()) {
         err.println("input is larger than " + policy.maxInputBytes() + " bytes");
@@ -103,7 +109,7 @@ public final class Main {
           new DefaultGuardEngine(RuleSet.bundled(), policy, SaltStore.loadOrCreate(salt));
       Decision decision = engine.evaluate(new GuardInput(text, Source.CLI, policy.id()));
       if (redact) {
-        return printRedacted(decision, text, out, err);
+        return printRedacted(decision, policy, text, out, err);
       }
       printTable(decision, text, out);
       return decision.findings().isEmpty() ? EXIT_CLEAN : EXIT_FINDINGS;
@@ -123,15 +129,30 @@ public final class Main {
     }
   }
 
-  /** Redacted text goes to stdout so it can be piped. Everything else goes to stderr. */
+  /**
+   * Redacted text goes to stdout as UTF-8 whatever the locale, so bytes around the secrets never
+   * change. Everything else goes to stderr. A warning-level finding stays in the text, so stderr
+   * says how many did.
+   */
   private static int printRedacted(
-      Decision decision, String text, PrintStream out, PrintStream err) {
+      Decision decision, Policy policy, String text, PrintStream out, PrintStream err) {
     err.println("decision: " + decision.action() + ", findings: " + decision.findings().size());
     if (decision.action() == Action.BLOCK) {
       err.println("the policy blocks this text, nothing was printed");
       return EXIT_FINDINGS;
     }
-    out.print(decision.redactedText().orElse(text));
+    long left =
+        decision.findings().stream().filter(f -> policy.actionFor(f) != Action.REDACT).count();
+    if (left > 0) {
+      err.println("warning: " + left + " finding(s) left in the text");
+    }
+    byte[] bytes = decision.redactedText().orElse(text).getBytes(StandardCharsets.UTF_8);
+    out.write(bytes, 0, bytes.length);
+    out.flush();
+    if (out.checkError()) {
+      err.println("cannot write output");
+      return EXIT_ERROR;
+    }
     return decision.findings().isEmpty() ? EXIT_CLEAN : EXIT_FINDINGS;
   }
 
@@ -188,25 +209,26 @@ public final class Main {
     List<Finding> findings = decision.findings();
     out.printf(
         "%-28s %-9s %-10s %-7s %s%n", "RULE", "SEVERITY", "LINE:COL", "LENGTH", "FINGERPRINT");
+    // Findings are sorted, so one forward pass over the text finds every line.
+    int line = 1;
+    int lineStart = 0;
+    int cursor = 0;
     for (Finding finding : findings) {
+      for (int i = text.indexOf('\n', cursor);
+          i >= 0 && i < finding.start();
+          i = text.indexOf('\n', i + 1)) {
+        line++;
+        lineStart = i + 1;
+      }
+      cursor = lineStart;
       out.printf(
           "%-28s %-9s %-10s %-7d %s%n",
           finding.ruleId(),
           finding.severity(),
-          position(text, finding.start()),
+          line + ":" + (finding.start() - lineStart + 1),
           finding.length(),
           finding.fingerprint());
     }
     out.println("decision: " + decision.action());
-  }
-
-  private static String position(String text, int offset) {
-    int line = 1;
-    int lineStart = 0;
-    for (int i = text.indexOf('\n'); i >= 0 && i < offset; i = text.indexOf('\n', i + 1)) {
-      line++;
-      lineStart = i + 1;
-    }
-    return line + ":" + (offset - lineStart + 1);
   }
 }

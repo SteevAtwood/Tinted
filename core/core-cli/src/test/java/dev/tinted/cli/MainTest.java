@@ -113,6 +113,56 @@ class MainTest {
   }
 
   @Test
+  void redactWritesUtf8WhateverTheStreamEncoding() {
+    String text = "\uFEFFé 🔑 nothing here\n";
+    int code =
+        Main.run(
+            new String[] {"scan", "--redact"},
+            new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)),
+            new PrintStream(out, true, StandardCharsets.ISO_8859_1),
+            new PrintStream(err, true, StandardCharsets.UTF_8),
+            salt);
+
+    assertThat(code).isEqualTo(Main.EXIT_CLEAN);
+    assertThat(out.toByteArray()).isEqualTo(text.getBytes(StandardCharsets.UTF_8));
+  }
+
+  @Test
+  void redactSaysHowManyFindingsStayInTheText() {
+    run("DB_PASSWORD=Xk9.mQ2vLp7Rt4z\n".getBytes(StandardCharsets.UTF_8), "scan", "--redact");
+
+    assertThat(stderr()).contains("1 finding(s) left");
+  }
+
+  @Test
+  void aMissingPolicyFileIsReportedAsThePolicy() {
+    assertThat(run(new byte[0], "scan", "--policy", dir.resolve("none.json").toString()))
+        .isEqualTo(Main.EXIT_ERROR);
+    assertThat(stderr()).contains("cannot read policy");
+  }
+
+  @Test
+  void aFailedWriteIsAnError() {
+    PrintStream broken =
+        new PrintStream(
+            new java.io.OutputStream() {
+              @Override
+              public void write(int b) throws java.io.IOException {
+                throw new java.io.IOException("closed");
+              }
+            });
+    int code =
+        Main.run(
+            new String[] {"scan", "--redact"},
+            new ByteArrayInputStream("clean\n".getBytes(StandardCharsets.UTF_8)),
+            broken,
+            new PrintStream(err, true, StandardCharsets.UTF_8),
+            salt);
+
+    assertThat(code).isEqualTo(Main.EXIT_ERROR);
+  }
+
+  @Test
   void redactPrintsCleanTextUnchanged() {
     assertThat(run("nothing here\n".getBytes(StandardCharsets.UTF_8), "scan", "--redact"))
         .isEqualTo(Main.EXIT_CLEAN);
