@@ -4,7 +4,7 @@ A local screen protector for AI tools. Tinted watches what you copy, and when th
 
 Everything runs on your machine. Tinted sends nothing anywhere: no servers, no accounts, no telemetry.
 
-> **Status: pre-alpha, Phase 3 (daemon).** A local daemon and a command-line tool find secrets in text with rules based on the gitleaks set and replace them with placeholders. Nothing protects your clipboard yet, and the app is still an inert pill window. See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) for the roadmap.
+> **Status: pre-alpha, Phase 4 (app shell).** The menu-bar app runs the local daemon, shows its state in a pill, the tray, and an edge glow, and toggles with a hotkey. **It does not watch your clipboard yet**, so "Protected" does not protect anything until Phase 5. See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) for the roadmap.
 
 ## How it will work
 
@@ -62,10 +62,14 @@ java -jar core/core-cli/target/core-cli.jar rules import
 # app
 cd app && npm ci
 cd app && npm run lint && npm run typecheck && npm test
-cd app && npm run dev             # opens the pill window
+cd app && npm run e2e             # the real app and core, needs the daemon jar and Java 21
+
+# run the app: build the daemon jar first, then start with Java 21 on hand
+cd core && mvn -pl core-daemon -am package -DskipTests -DskipITs
+cd app && mise exec -- npm run dev
 ```
 
-The first `npm run dev` downloads the Electron binary (checksum-verified). Quit the dev app from its Dock icon or with Ctrl+C in the terminal.
+The first `npm run dev` downloads the Electron binary (checksum-verified). Quit the dev app from its menu-bar icon or with Ctrl+C in the terminal.
 
 If `npm run dev` fails with `Cannot read properties of undefined (reading 'isPackaged')`, the environment has `ELECTRON_RUN_AS_NODE` set (VS Code extension hosts set it). Run `env -u ELECTRON_RUN_AS_NODE npm run dev`.
 

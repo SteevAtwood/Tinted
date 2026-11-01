@@ -314,11 +314,14 @@ log cannot be written, the check still answers and the `auditFailures` counter g
 > DESIGN.md wins on anything visual.
 
 ### Windows
-- **PillWindow**: `frame: false`, `transparent: true`, `resizable: false`, `focusable: false`
+- **PillWindow**: a non-activating `type: 'panel'` window on macOS, `frame: false`,
+  `transparent: true`, `resizable: false`, `focusable: false`
   (except when expanded), `alwaysOnTop` level `'screen-saver'`,
   `setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })`,
   `setContentProtection(true)` (hidden from screen capture), top-center of the active display.
-  Collapsed: ~180×36 px pill. Expanded on click: ~360×420 panel with the event feed.
+  Collapsed: ~180×36 px pill. Expanded on click: ~360×420 panel with the event feed. The window is
+  resized tightly around each, with room for the glow.
+- **EdgeWindows**: one click-through window per display, hidden whenever no glow rests on it.
 - Security: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, strict CSP,
   no remote content, IPC channels whitelisted in preload.
 
@@ -440,6 +443,8 @@ AC
 - Kill the Java process manually → pill turns red within 3 s and recovers after restart.
 - Hotkey toggles ON/OFF and the state survives app restart.
 - Pill is invisible in a screen recording (content protection) — verify manually, note in docs.
+
+The checks a person has to run are in `docs/manual-checks.md`.
 
 ### Phase 5 — Clipboard sensor
 Tasks
