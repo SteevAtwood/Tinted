@@ -19,7 +19,8 @@ public final class AppDirs {
       return appData != null ? Path.of(appData, "Tinted") : Path.of(home, "Tinted");
     }
     String xdg = System.getenv("XDG_DATA_HOME");
-    return xdg != null && !xdg.isBlank()
+    // The XDG spec says relative values are invalid and must be ignored.
+    return xdg != null && Path.of(xdg).isAbsolute()
         ? Path.of(xdg, "tinted")
         : Path.of(home, ".local", "share", "tinted");
   }
