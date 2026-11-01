@@ -104,6 +104,11 @@
           "ruleId": "generic-api-key",
           "line": 1,
           "length": 40
+        },
+        {
+          "ruleId": "generic-env-secret",
+          "line": 1,
+          "length": 40
         }
       ]
     },
@@ -162,6 +167,11 @@
       "expect": [
         {
           "ruleId": "anthropic-api-key",
+          "line": 1,
+          "length": 71
+        },
+        {
+          "ruleId": "generic-api-key",
           "line": 1,
           "length": 71
         }
@@ -234,6 +244,16 @@
       "expect": [
         {
           "ruleId": "slack-token",
+          "line": 1,
+          "length": 45
+        },
+        {
+          "ruleId": "generic-api-key",
+          "line": 1,
+          "length": 45
+        },
+        {
+          "ruleId": "generic-env-secret",
           "line": 1,
           "length": 45
         }
@@ -380,6 +400,11 @@
           "ruleId": "generic-api-key",
           "line": 1,
           "length": 20
+        },
+        {
+          "ruleId": "generic-password-literal",
+          "line": 1,
+          "length": 20
         }
       ]
     },
@@ -390,6 +415,11 @@
       "expect": [
         {
           "ruleId": "generic-api-key",
+          "line": 1,
+          "length": 24
+        },
+        {
+          "ruleId": "generic-env-secret",
           "line": 1,
           "length": 24
         }
@@ -404,6 +434,154 @@
     {
       "file": "false-positives/generic-api-key-typescript-type.ts",
       "rule": "generic-api-key",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "true-positives/aws-secret-access-key-configure.sh",
+      "rule": "aws-secret-access-key",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "aws-secret-access-key",
+          "line": 1,
+          "length": 40
+        }
+      ]
+    },
+    {
+      "file": "true-positives/aws-secret-access-key-sts-output.json",
+      "rule": "aws-secret-access-key",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "aws-secret-access-key",
+          "line": 1,
+          "length": 40
+        },
+        {
+          "ruleId": "generic-api-key",
+          "line": 1,
+          "length": 40
+        }
+      ]
+    },
+    {
+      "file": "true-positives/private-key-no-end-line.pem",
+      "rule": "private-key",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "private-key",
+          "line": 1,
+          "length": 141
+        }
+      ]
+    },
+    {
+      "file": "true-positives/generic-api-key-long-session-token.env",
+      "rule": "generic-api-key",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "generic-api-key",
+          "line": 1,
+          "length": 320
+        },
+        {
+          "ruleId": "generic-env-secret",
+          "line": 1,
+          "length": 320
+        }
+      ]
+    },
+    {
+      "file": "true-positives/generic-api-key-escaped-json.sh",
+      "rule": "generic-api-key",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "generic-api-key",
+          "line": 1,
+          "length": 20
+        }
+      ]
+    },
+    {
+      "file": "false-positives/generic-api-key-tokenizer-config.yaml",
+      "rule": "generic-api-key",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "true-positives/generic-env-secret-sendgrid.env",
+      "rule": "generic-env-secret",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "generic-env-secret",
+          "line": 1,
+          "length": 29
+        }
+      ]
+    },
+    {
+      "file": "true-positives/generic-env-secret-telegram.env",
+      "rule": "generic-env-secret",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "generic-env-secret",
+          "line": 1,
+          "length": 33
+        }
+      ]
+    },
+    {
+      "file": "false-positives/generic-env-secret-blank-value.env",
+      "rule": "generic-env-secret",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "false-positives/generic-env-secret-file-path.env",
+      "rule": "generic-env-secret",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "true-positives/generic-password-literal-short.py",
+      "rule": "generic-password-literal",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "generic-password-literal",
+          "line": 1,
+          "length": 10
+        }
+      ]
+    },
+    {
+      "file": "true-positives/generic-password-literal-config.ts",
+      "rule": "generic-password-literal",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "generic-password-literal",
+          "line": 1,
+          "length": 10
+        }
+      ]
+    },
+    {
+      "file": "false-positives/generic-password-literal-template.yaml",
+      "rule": "generic-password-literal",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "false-positives/generic-password-literal-placeholder.py",
+      "rule": "generic-password-literal",
       "label": "FP",
       "expect": []
     }

@@ -1,6 +1,7 @@
 package dev.tinted.engine.detection;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.tinted.engine.model.Finding;
 import dev.tinted.engine.redaction.Fingerprinter;
@@ -9,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 class DetectionPipelineTest {
@@ -49,7 +51,7 @@ class DetectionPipelineTest {
 
     assertThat(pipeline.scan(lowerKeyword.toUpperCase(Locale.ROOT)))
         .extracting(Finding::ruleId)
-        .containsExactly("generic-api-key");
+        .contains("generic-api-key");
   }
 
   @Test
@@ -78,8 +80,42 @@ class DetectionPipelineTest {
   }
 
   @Test
-  void engineSourcesDoNotReferenceJavaUtilRegex() throws IOException {
-    try (var files = Files.walk(Path.of("src/main/java/dev/tinted/engine"))) {
+  void anInterruptedScanFailsInsteadOfLookingClean() {
+    Thread.currentThread().interrupt();
+    try {
+      assertThatThrownBy(() -> pipeline.scan(AWS_KEY)).isInstanceOf(ScanInterruptedException.class);
+    } finally {
+      Thread.interrupted();
+    }
+  }
+
+  @Test
+  void crlfLineEndingsDoNotChangeTheSpan() {
+    String prefix = "first line\r\nAWS_ACCESS_KEY_ID=";
+
+    Finding finding = pipeline.scan(prefix + AWS_KEY + "\r\nnext\r\n").get(0);
+
+    assertThat(finding.start()).isEqualTo(prefix.length());
+    assertThat(finding.length()).isEqualTo(AWS_KEY.length());
+  }
+
+  @Test
+  void aBlankValueDoesNotCaptureTheNextLine() {
+    assertThat(pipeline.scan("DB_PASSWORD=\r\nDB_HOST=localhost\r\n")).isEmpty();
+  }
+
+  @Test
+  void aSecretRightAfterAnEscapeOrPercentEncodingIsFound() {
+    assertThat(pipeline.scan("\"line\\n" + AWS_KEY + "\\n\"")).hasSize(1);
+    assertThat(pipeline.scan("key%3D" + AWS_KEY)).hasSize(1);
+  }
+
+  @Test
+  void engineAndCliSourcesAvoidJavaUtilRegex() throws IOException {
+    try (var files =
+        Stream.concat(
+            Files.walk(Path.of("src/main/java/dev/tinted/engine")),
+            Files.walk(Path.of("../core-cli/src/main/java")))) {
       List<String> offenders =
           files
               .filter(path -> path.toString().endsWith(".java"))
@@ -92,7 +128,10 @@ class DetectionPipelineTest {
 
   private static boolean mentionsJavaRegex(Path path) {
     try {
-      return Files.readString(path).contains("java.util.regex");
+      String source = Files.readString(path);
+      // String.matches is not listed: RE2/J's Pattern.matches has the same name.
+      return Stream.of("java.util.regex", ".split(", ".replaceAll(", ".replaceFirst(")
+          .anyMatch(source::contains);
     } catch (IOException e) {
       throw new IllegalStateException(e);
     }
