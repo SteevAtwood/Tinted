@@ -4,7 +4,7 @@ A local screen protector for AI tools. Tinted watches what you copy, and when th
 
 Everything runs on your machine. Tinted sends nothing anywhere: no servers, no accounts, no telemetry.
 
-> **Status: pre-alpha, Phase 1 (detection engine).** A command-line scanner finds secrets in text with rules based on the gitleaks set. Nothing protects your clipboard yet, and the app is still an inert pill window. See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) for the roadmap.
+> **Status: pre-alpha, Phase 2 (policy and redaction).** A command-line tool finds secrets in text with rules based on the gitleaks set and replaces them with placeholders. Nothing protects your clipboard yet, and the app is still an inert pill window. See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) for the roadmap.
 
 ## How it will work
 
@@ -46,6 +46,12 @@ cd core && mvn -B verify          # or ./mvnw -B verify without mise
 
 # scan text for secrets; prints metadata only, never the value (exit 0 clean, 1 findings, 2 error)
 java -jar core/core-cli/target/core-cli.jar scan < some-file
+
+# print the text with secrets replaced by placeholders
+java -jar core/core-cli/target/core-cli.jar scan --redact < some-file
+
+# check a policy file
+java -jar core/core-cli/target/core-cli.jar policy validate policies/default.json
 
 # after changing anything in rules/: regenerate the rule file, then rebuild
 java -jar core/core-cli/target/core-cli.jar rules import
