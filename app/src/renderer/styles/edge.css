@@ -1,0 +1,30 @@
+/* Edge glow, docs/DESIGN.md §6. Only the inset shadow paints; the window never takes a click. */
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+}
+
+.edge {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  border-radius: 10px;
+  box-shadow:
+    inset 0 0 0 1.5px var(--edge-line),
+    inset 0 0 28px 2px var(--edge-glow);
+  opacity: var(--edge-opacity, 0);
+}
+
+.edge[data-state='on'] {
+  --edge-line: rgba(96, 165, 250, 0.55);
+  --edge-glow: rgba(59, 130, 246, 0.28);
+}
+
+.edge[data-state='error'] {
+  --edge-line: rgba(248, 113, 113, 0.7);
+  --edge-glow: rgba(239, 68, 68, 0.35);
+}

@@ -6,9 +6,8 @@
     <title>Tinted</title>
   </head>
   <body>
-    <div class="pill" data-state="off" role="status" aria-live="polite">
-      <span class="dot"></span>
-      <svg class="shield" viewBox="0 0 24 24" aria-hidden="true">
+    <svg class="symbols" aria-hidden="true">
+      <symbol id="shield" viewBox="0 0 24 24">
         <path
           fill="none"
           stroke="currentColor"
@@ -16,10 +15,64 @@
           stroke-linejoin="round"
           d="M12 3l7 3v5.5c0 4.4-3 8.1-7 9.5-4-1.4-7-5.1-7-9.5V6l7-3z"
         />
-      </svg>
-      <span class="label">Tinted</span>
-      <span class="meta">· not protecting yet</span>
-    </div>
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          d="M9 12l2 2 4-4"
+        />
+      </symbol>
+      <symbol id="shield-alert" viewBox="0 0 24 24">
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linejoin="round"
+          d="M12 3l7 3v5.5c0 4.4-3 8.1-7 9.5-4-1.4-7-5.1-7-9.5V6l7-3z"
+        />
+        <path
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          d="M12 8v5M12 16v.5"
+        />
+      </symbol>
+    </svg>
+
+    <main class="stage">
+      <div class="pill" data-state="off" role="status" aria-live="polite">
+        <span class="dot"></span>
+        <svg class="shield" aria-hidden="true"><use href="#shield" /></svg>
+        <span class="label"></span>
+        <span class="meta"></span>
+        <span class="hint"></span>
+        <button class="retry" type="button" hidden></button>
+      </div>
+
+      <section class="panel" data-state="off" hidden>
+        <header class="panel-head">
+          <span class="dot"></span>
+          <svg class="shield" aria-hidden="true"><use href="#shield" /></svg>
+          <span class="label"></span>
+          <span class="panel-actions">
+            <button class="toggle" type="button"></button>
+            <button class="retry" type="button" hidden></button>
+            <button class="close" type="button"></button>
+          </span>
+        </header>
+        <p class="subheader"></p>
+        <div class="feed"></div>
+        <footer class="panel-foot">
+          <span class="today"></span>
+          <button class="open-audit" type="button"></button>
+        </footer>
+      </section>
+    </main>
+
+    <div class="announcer" aria-live="polite"></div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

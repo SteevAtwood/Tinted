@@ -2,8 +2,8 @@
 
 :root {
   /* glass */
-  --tint-glass-bg: rgba(22, 24, 30, 0.58);
-  --tint-glass-bg-expanded: rgba(22, 24, 30, 0.72);
+  --tint-glass-bg: rgba(22, 24, 30, 0.85);
+  --tint-glass-bg-expanded: rgba(22, 24, 30, 0.9);
   --tint-glass-border: rgba(255, 255, 255, 0.14);
   --tint-glass-highlight: rgba(255, 255, 255, 0.08); /* top inner highlight */
   --tint-glass-blur: 24px;
@@ -13,7 +13,11 @@
   /* text */
   --tint-text: rgba(255, 255, 255, 0.92);
   --tint-text-muted: rgba(255, 255, 255, 0.58);
-  --tint-text-faint: rgba(255, 255, 255, 0.38);
+  --tint-text-faint: rgba(255, 255, 255, 0.54);
+  --tint-link: #93c5fd;
+  --tint-error-text: #fca5a5;
+  --tint-row-bg: rgba(255, 255, 255, 0.045);
+  --tint-divider: rgba(255, 255, 255, 0.07);
 
   /* state: ON (protected) */
   --tint-on: #3b82f6;
@@ -59,13 +63,17 @@
 
 @media (prefers-color-scheme: light) {
   :root {
-    --tint-glass-bg: rgba(248, 249, 252, 0.62);
-    --tint-glass-bg-expanded: rgba(248, 249, 252, 0.8);
+    --tint-glass-bg: rgba(248, 249, 252, 0.85);
+    --tint-glass-bg-expanded: rgba(248, 249, 252, 0.92);
     --tint-glass-border: rgba(0, 0, 0, 0.1);
     --tint-glass-highlight: rgba(255, 255, 255, 0.6);
     --tint-text: rgba(10, 12, 16, 0.9);
-    --tint-text-muted: rgba(10, 12, 16, 0.58);
-    --tint-text-faint: rgba(10, 12, 16, 0.38);
+    --tint-text-muted: rgba(10, 12, 16, 0.68);
+    --tint-text-faint: rgba(10, 12, 16, 0.62);
+    --tint-link: #1d4ed8;
+    --tint-error-text: #991b1b;
+    --tint-row-bg: rgba(0, 0, 0, 0.045);
+    --tint-divider: rgba(0, 0, 0, 0.08);
     --tint-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
   }
 }
