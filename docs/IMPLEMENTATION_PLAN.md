@@ -265,12 +265,12 @@ Semantics:
   means the client treats the text as `BLOCK`: it was not scanned and must not be pasted. The server
   stops reading at the limit, so a client still sending can see a connection reset instead of the
   `413`. Clients check the size first and treat a reset during an oversized send the same way.
-- Timeout 200 ms for the scan in `/v1/check` → on timeout respond `503` (client treats as error
-  state). The scan is interrupted. More concurrent scans than the bounded pool holds → `503` as well.
-  **Open:** text inside `maxInputBytes` can miss this deadline. On an 8-core Intel i9, a warm engine
-  takes 50 ms on 1 MiB of source but 790 ms on 1 MiB of dense keys, and a cold JVM answers `503` on
-  1 MiB of source too. Such text gets no verdict. Decide before Phase 5: scale the deadline with size,
-  or lower the default `maxInputBytes`.
+- The scan in `/v1/check` has a deadline of 200 ms plus 1 ms per 1024 chars of text, so about 1.2 s
+  for 1 MiB. On timeout respond `503` (client treats as error state) and interrupt the scan. More
+  concurrent scans than the bounded pool holds → `503` as well. The client's own request timeout has
+  to be longer than this deadline. Measured on an 8-core Intel i9 with a cold JVM: 1 MiB of source
+  takes 350 ms. 1 MiB of nothing but keys (41,000 of them) sits on the deadline and can still get
+  `503` until the JVM warms up.
 - Requests run on platform threads. Java 21 pins a virtual thread blocked inside `synchronized`, and
   the JDK server reads requests that way, so as many half-sent requests as there are cores would stop
   the server before any token check (measured: 18 connections on 16 logical cores). A silent or
