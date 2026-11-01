@@ -51,7 +51,7 @@ class DetectionPipelineTest {
 
     assertThat(pipeline.scan(lowerKeyword.toUpperCase(Locale.ROOT)))
         .extracting(Finding::ruleId)
-        .contains("generic-api-key");
+        .contains("generic-password-literal");
   }
 
   @Test

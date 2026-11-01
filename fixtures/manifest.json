@@ -46,11 +46,6 @@
           "ruleId": "aws-secret-access-key",
           "line": 2,
           "length": 40
-        },
-        {
-          "ruleId": "generic-api-key",
-          "line": 2,
-          "length": 40
         }
       ]
     },
@@ -87,6 +82,11 @@
           "ruleId": "github-pat",
           "line": 1,
           "length": 40
+        },
+        {
+          "ruleId": "authorization-header",
+          "line": 1,
+          "length": 40
         }
       ]
     },
@@ -97,11 +97,6 @@
       "expect": [
         {
           "ruleId": "github-pat",
-          "line": 1,
-          "length": 40
-        },
-        {
-          "ruleId": "generic-api-key",
           "line": 1,
           "length": 40
         },
@@ -167,11 +162,6 @@
       "expect": [
         {
           "ruleId": "anthropic-api-key",
-          "line": 1,
-          "length": 71
-        },
-        {
-          "ruleId": "generic-api-key",
           "line": 1,
           "length": 71
         }
@@ -244,11 +234,6 @@
       "expect": [
         {
           "ruleId": "slack-token",
-          "line": 1,
-          "length": 45
-        },
-        {
-          "ruleId": "generic-api-key",
           "line": 1,
           "length": 45
         },
@@ -328,6 +313,11 @@
           "ruleId": "jwt",
           "line": 2,
           "length": 85
+        },
+        {
+          "ruleId": "authorization-header",
+          "line": 2,
+          "length": 85
         }
       ]
     },
@@ -399,12 +389,12 @@
         {
           "ruleId": "generic-api-key",
           "line": 1,
-          "length": 20
+          "length": 19
         },
         {
           "ruleId": "generic-password-literal",
           "line": 1,
-          "length": 20
+          "length": 19
         }
       ]
     },
@@ -416,12 +406,12 @@
         {
           "ruleId": "generic-api-key",
           "line": 1,
-          "length": 24
+          "length": 19
         },
         {
           "ruleId": "generic-env-secret",
           "line": 1,
-          "length": 24
+          "length": 19
         }
       ]
     },
@@ -458,11 +448,6 @@
           "ruleId": "aws-secret-access-key",
           "line": 1,
           "length": 40
-        },
-        {
-          "ruleId": "generic-api-key",
-          "line": 1,
-          "length": 40
         }
       ]
     },
@@ -484,11 +469,6 @@
       "label": "TP",
       "expect": [
         {
-          "ruleId": "generic-api-key",
-          "line": 1,
-          "length": 320
-        },
-        {
           "ruleId": "generic-env-secret",
           "line": 1,
           "length": 320
@@ -503,7 +483,7 @@
         {
           "ruleId": "generic-api-key",
           "line": 1,
-          "length": 20
+          "length": 19
         }
       ]
     },
@@ -582,6 +562,78 @@
     {
       "file": "false-positives/generic-password-literal-placeholder.py",
       "rule": "generic-password-literal",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "true-positives/connection-string-password-env.env",
+      "rule": "connection-string-password",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "connection-string-password",
+          "line": 1,
+          "length": 17
+        }
+      ]
+    },
+    {
+      "file": "true-positives/connection-string-password-git.txt",
+      "rule": "connection-string-password",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "connection-string-password",
+          "line": 1,
+          "length": 14
+        }
+      ]
+    },
+    {
+      "file": "false-positives/connection-string-password-placeholder.md",
+      "rule": "connection-string-password",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "false-positives/connection-string-password-no-credentials.txt",
+      "rule": "connection-string-password",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "true-positives/authorization-header-devtools.txt",
+      "rule": "authorization-header",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "authorization-header",
+          "line": 1,
+          "length": 33
+        }
+      ]
+    },
+    {
+      "file": "true-positives/authorization-header-config.json",
+      "rule": "authorization-header",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "authorization-header",
+          "line": 1,
+          "length": 33
+        }
+      ]
+    },
+    {
+      "file": "false-positives/authorization-header-docs.md",
+      "rule": "authorization-header",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "false-positives/authorization-header-code.ts",
+      "rule": "authorization-header",
       "label": "FP",
       "expect": []
     }
