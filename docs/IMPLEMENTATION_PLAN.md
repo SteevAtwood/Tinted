@@ -144,8 +144,9 @@ tinted/
     └── app.yml
 ```
 
-All test secrets in fixtures must be **fake but format-valid** (e.g. AWS's documented
-example key `AKIAIOSFODNN7EXAMPLE`). Never commit a real credential. Add a CI step that
+All test secrets in fixtures must be **fake but format-valid**, built around the visible marker
+`TINTEDFAKE` in the rule's alphabet (e.g. `AKIATINTEDFAKE234567`). AWS's documented example key
+does not work here, because the default allowlist drops it. Never commit a real credential. Add a CI step that
 fails if a fixture matches a known real-key allowlist file (`fixtures/.known-real` stays empty).
 
 ---
@@ -168,7 +169,7 @@ public record Finding(
     String category,        // e.g. "cloud-credential"
     Severity severity,
     int start, int end,     // offsets in input (never the value itself)
-    String fingerprint      // short HMAC of the value, for allowlisting & dedup
+    String fingerprint      // 16 hex chars of the HMAC of the value, for allowlisting & dedup
 ) {}
 
 public record Decision(
@@ -198,7 +199,8 @@ Add a unit test that asserts this for every record.
 ```
 [[TINT:<RULE_ID_UPPER>:<fp6>]]      e.g.  [[TINT:AWS_ACCESS_KEY_ID:7f3a9c]]
 ```
-- `fp6` = first 6 hex chars of `HMAC-SHA256(salt, secretValue)`.
+- `fp6` = first 6 hex chars of `HMAC-SHA256(salt, secretValue)`, which are also the first 6 of
+  `Finding.fingerprint`. 24 bits are enough to label a placeholder but too few to allowlist by.
 - Salt: 32 random bytes generated on first run, stored at
   `~/Library/Application Support/Tinted/salt` (macOS; use platform dirs elsewhere),
   file mode `0600`. Never logged.
@@ -347,6 +349,7 @@ Tasks
 - Keyword prefilter: only run a rule's regex if one of its keywords appears (case-insensitive) —
   this is the main performance lever.
 - Shannon-entropy check for rules that define a threshold.
+- `Fingerprinter` and the salt file (§5), because the `scan` table prints fingerprints.
 - Hand-curated starting set to verify end-to-end even before import:
   AWS access key id, AWS secret key (in assignment context), GitHub tokens (`ghp_`, `github_pat_`),
   Anthropic API key (`sk-ant-`), OpenAI key (`sk-`/`sk-proj-`), Slack tokens, Stripe keys,
@@ -362,7 +365,7 @@ AC
 ### Phase 2 — Policy & redaction
 Tasks
 - Policy model, loader, validator, precedence (§6), allowlists.
-- `Redactor` with deterministic placeholders (§5), salt management.
+- `Redactor` with deterministic placeholders (§5).
 - Overlapping matches: keep the longest / highest-severity, never double-redact.
 - `GuardEngine` wiring: detect → allowlist → policy → redact → `Decision`.
 - CLI: `tinted scan --redact < file` prints redacted text; `tinted policy validate`.
