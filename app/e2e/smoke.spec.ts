@@ -175,6 +175,26 @@ test('covers every display with an edge window', async () => {
   expect(edges).toHaveLength(displays.length);
 });
 
+test('survives display changes while its pages are still loading', async () => {
+  const { app, pill } = await launch();
+  await expect(status(pill)).toContainText('Protected', { timeout: 15_000 });
+
+  // The second change destroys the windows the first one has only just started to load.
+  await app.evaluate(({ screen }) => {
+    screen.emit('display-metrics-changed');
+    screen.emit('display-metrics-changed');
+  });
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+
+  await expect(status(pill)).toContainText('Protected');
+  const edges = await app.evaluate(
+    ({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().filter((w) => w.webContents.getURL().endsWith('/edge.html'))
+        .length,
+  );
+  expect(edges).toBeGreaterThan(0);
+});
+
 test('shows the hotkey only when it is really registered', async () => {
   const { app, pill } = await launch();
   await expect(status(pill)).toContainText('Protected', { timeout: 15_000 });
