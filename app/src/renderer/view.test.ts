@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { localDay } from '../shared/day';
 import type { FeedRow, Snapshot } from '../shared/ipc';
 import {
   announcement,
@@ -19,7 +20,7 @@ const SNAPSHOT: Snapshot = {
   policyId: 'default',
   ruleCount: 218,
   feed: [],
-  today: { hidden: 0, warnings: 0 },
+  today: { day: localDay(NOW), hidden: 0, warnings: 0 },
   expanded: false,
   pulse: null,
 };
@@ -93,10 +94,18 @@ describe('panel words', () => {
   });
 
   it('counts warnings in the right number', () => {
-    expect(footerToday({ ...SNAPSHOT, today: { hidden: 4, warnings: 1 } })).toBe(
-      'Today: 4 hidden · 1 warning',
+    const today = { day: localDay(NOW), hidden: 4, warnings: 1 };
+
+    expect(footerToday({ ...SNAPSHOT, today }, NOW)).toBe('Today: 4 hidden · 1 warning');
+    expect(footerToday(SNAPSHOT, NOW)).toBe('Today: 0 hidden · 0 warnings');
+  });
+
+  it('starts at zero after midnight, before any new finding arrives', () => {
+    const today = { day: localDay(NOW), hidden: 4, warnings: 1 };
+
+    expect(footerToday({ ...SNAPSHOT, today }, NOW + 2 * 86_400_000)).toBe(
+      'Today: 0 hidden · 0 warnings',
     );
-    expect(footerToday(SNAPSHOT)).toBe('Today: 0 hidden · 0 warnings');
   });
 
   it('describes a row and does not claim a clean that has not happened', () => {

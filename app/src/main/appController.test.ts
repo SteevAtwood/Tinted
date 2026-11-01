@@ -20,12 +20,13 @@ const EVENT: AuditEvent = {
   findings: [{ ruleId: 'aws-access-key-id', fingerprint: 'fp' }],
 };
 
-function setup(settings: Partial<Settings> = {}) {
+function setup(settings: Partial<Settings> = {}, readSettings: () => Settings | null = () => null) {
   const snapshots: Snapshot[] = [];
   const edges: EdgeCommand[] = [];
   const saved: Settings[] = [];
   const controller = new AppController({
     settings: { ...DEFAULT_SETTINGS, ...settings },
+    readSettings,
     saveSettings: (s) => saved.push(s),
     hotkeyHint: '⌘⇧E',
     render: (_state, snapshot) => snapshots.push(snapshot),
@@ -41,10 +42,11 @@ function setup(settings: Partial<Settings> = {}) {
         signal.addEventListener('abort', () => resolve());
       }),
   );
+  const ruleNames = vi.fn(() => Promise.resolve({ 'aws-access-key-id': 'AWS access key' }));
   const client = {
     health: vi.fn(),
     status: vi.fn(() => Promise.resolve(STATUS)),
-    ruleNames: vi.fn(() => Promise.resolve({ 'aws-access-key-id': 'AWS access key' })),
+    ruleNames,
     setMode,
     shutdown: vi.fn(),
     streamEvents,
@@ -54,6 +56,7 @@ function setup(settings: Partial<Settings> = {}) {
     controller,
     client,
     setMode,
+    ruleNames,
     streamEvents,
     snapshots,
     edges,
@@ -257,7 +260,49 @@ describe('paused reminder', () => {
   });
 });
 
+describe('core info retry', () => {
+  it('loads the rule names again on a later health check when the first try failed', async () => {
+    const t = setup();
+    t.ruleNames.mockRejectedValueOnce(new Error('reset'));
+    t.controller.onCoreUp(t.client);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.last()?.policyId).toBeNull();
+
+    t.controller.onCoreHealthy(t.client, health('ON'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(t.last()?.policyId).toBe('default');
+    t.controller.onCoreHealthy(t.client, health('ON'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.ruleNames).toHaveBeenCalledTimes(2);
+    t.controller.dispose();
+  });
+});
+
 describe('settings', () => {
+  it('keeps what the user edited in the file by hand when it saves a toggle', async () => {
+    const onDisk: Settings = { ...DEFAULT_SETTINGS, hotkey: 'Alt+T', pausedReminder: false };
+    const t = setup({}, () => onDisk);
+    t.controller.onCoreUp(t.client);
+
+    t.controller.toggleMode();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(t.saved[t.saved.length - 1]).toMatchObject({
+      mode: 'OFF',
+      hotkey: 'Alt+T',
+      pausedReminder: false,
+    });
+  });
+
+  it('saves from memory when the file is missing or half edited', () => {
+    const t = setup({ hotkey: 'Alt+T' }, () => null);
+
+    t.controller.setShowPill(false);
+
+    expect(t.saved[0]).toMatchObject({ hotkey: 'Alt+T', showPill: false });
+  });
+
   it('saves the pill offset per display and the show-pill choice', () => {
     const t = setup();
 

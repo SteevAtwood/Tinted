@@ -17,6 +17,8 @@ const PAUSED_REMINDER_MS = 20 * 60_000;
 
 export interface AppControllerDeps {
   settings: Settings;
+  /** The file as it is now. Preferences opens it in an editor, so it can change while we run. */
+  readSettings(): Settings | null;
   saveSettings(settings: Settings): void;
   hotkeyHint: string;
   /** Every change of state. The caller draws the windows and the tray from it. */
@@ -36,6 +38,8 @@ export class AppController {
   private client: CoreClient | null = null;
   private stream: AbortController | null = null;
   private modeRequest = false;
+  private coreInfoLoaded = false;
+  private coreInfoLoading = false;
   private reminder: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly deps: AppControllerDeps) {
@@ -87,6 +91,7 @@ export class AppController {
   onCoreUp(client: CoreClient): void {
     this.client = client;
     this.dispatch({ type: 'core-up' });
+    this.coreInfoLoaded = false;
     void this.loadCoreInfo(client);
     this.startStream(client);
   }
@@ -95,6 +100,9 @@ export class AppController {
   onCoreHealthy(client: CoreClient, health: Health): void {
     this.client = client;
     this.dispatch({ type: 'core-up' });
+    if (!this.coreInfoLoaded && !this.coreInfoLoading) {
+      void this.loadCoreInfo(client);
+    }
     if (health.mode !== this.state.mode && !this.modeRequest) {
       void this.sendMode(client, this.state.mode);
     }
@@ -108,12 +116,16 @@ export class AppController {
   }
 
   private async loadCoreInfo(client: CoreClient): Promise<void> {
+    this.coreInfoLoading = true;
     try {
       const [status, names] = await Promise.all([client.status(), client.ruleNames()]);
       this.dispatch({ type: 'policy', policyId: status.policyId, ruleCount: status.ruleCount });
       this.dispatch({ type: 'rules', names });
+      this.coreInfoLoaded = true;
     } catch (error) {
       logEvent('core_info_failed', { error: errorName(error) });
+    } finally {
+      this.coreInfoLoading = false;
     }
   }
 
@@ -204,8 +216,9 @@ export class AppController {
     this.updateSettings({ pillOffsets: { ...this.settings.pillOffsets, [displayId]: offset } });
   }
 
+  /** Writes one change over what the file holds now, so a hand edit is not lost to a toggle. */
   private updateSettings(change: Partial<Settings>): void {
-    this.settings = { ...this.settings, ...change };
+    this.settings = { ...(this.deps.readSettings() ?? this.settings), ...change };
     this.deps.saveSettings(this.settings);
   }
 

@@ -1,4 +1,5 @@
 import { assertNever } from '../shared/assertNever';
+import { localDay } from '../shared/day';
 import type { ErrorReason, FeedRow, Pulse, RowAction, Snapshot } from '../shared/ipc';
 import type { Mode } from './settings';
 
@@ -21,8 +22,9 @@ export interface AuditEvent {
   findings: AuditFinding[];
 }
 
-interface Row extends FeedRow {
+interface Row extends Omit<FeedRow, 'ruleName'> {
   fingerprint: string;
+  ruleId: string;
 }
 
 export interface AppState {
@@ -52,11 +54,6 @@ export type AppEvent =
   | { type: 'audit'; event: AuditEvent; at: number }
   | { type: 'reminder' }
   | { type: 'set-expanded'; expanded: boolean };
-
-function localDay(at: number): string {
-  const date = new Date(at);
-  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
-}
 
 export function initialState(mode: Mode, at: number): AppState {
   return {
@@ -99,7 +96,7 @@ function applyAudit(state: AppState, event: AuditEvent, at: number): AppState {
       const row: Row = {
         id: `row-${nextRowId}`,
         fingerprint: finding.fingerprint,
-        ruleName: state.ruleNames[finding.ruleId] ?? finding.ruleId,
+        ruleId: finding.ruleId,
         count: 1,
         action,
         source: event.source.toLowerCase(),
@@ -166,13 +163,14 @@ export function toSnapshot(state: AppState, hotkeyHint: string): Snapshot {
     ruleCount: state.ruleCount,
     feed: state.rows.map((row) => ({
       id: row.id,
-      ruleName: row.ruleName,
+      // Looked up here, so a row added before the name table arrived still gets its name.
+      ruleName: state.ruleNames[row.ruleId] ?? row.ruleId,
       count: row.count,
       action: row.action,
       source: row.source,
       at: row.at,
     })),
-    today: { hidden: state.today.hidden, warnings: state.today.warnings },
+    today: { day: state.today.day, hidden: state.today.hidden, warnings: state.today.warnings },
     expanded: state.expanded,
     pulse: state.pulse,
   };

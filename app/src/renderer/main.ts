@@ -121,7 +121,7 @@ function render(snapshot: Snapshot): void {
   close.textContent = '✕';
   close.setAttribute('aria-label', t('action.close'));
   setText('.subheader', panel, panelSubheader(snapshot));
-  setText('.today', panel, footerToday(snapshot));
+  setText('.today', panel, footerToday(snapshot, now));
   setText('.open-audit', panel, t('footer.openAudit'));
   renderFeed(snapshot, now);
 

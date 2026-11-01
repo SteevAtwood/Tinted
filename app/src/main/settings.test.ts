@@ -2,7 +2,13 @@ import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, loadSettings, parseSettings, saveSettings } from './settings';
+import {
+  DEFAULT_SETTINGS,
+  loadSettings,
+  parseSettings,
+  readSettings,
+  saveSettings,
+} from './settings';
 
 const tempFile = () => join(mkdtempSync(join(tmpdir(), 'tinted-settings-')), 'nested', 's.json');
 
@@ -16,6 +22,17 @@ describe('settings', () => {
     writeFileSync(file, '{ not json');
 
     expect(loadSettings(file)).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('reads nothing from a missing or broken file, so a save cannot wipe a half-done edit', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'tinted-settings-')), 's.json');
+    expect(readSettings(file)).toBeNull();
+
+    writeFileSync(file, '{ not json');
+    expect(readSettings(file)).toBeNull();
+
+    writeFileSync(file, '{"hotkey":"Alt+T"}');
+    expect(readSettings(file)?.hotkey).toBe('Alt+T');
   });
 
   it('keeps valid fields when another one is invalid', () => {

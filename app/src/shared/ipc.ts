@@ -43,7 +43,7 @@ export interface Snapshot {
   policyId: string | null;
   ruleCount: number | null;
   feed: FeedRow[];
-  today: { hidden: number; warnings: number };
+  today: { day: string; hidden: number; warnings: number };
   expanded: boolean;
   pulse: Pulse | null;
 }

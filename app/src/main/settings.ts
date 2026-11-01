@@ -64,19 +64,24 @@ export function parseSettings(value: unknown): Settings {
   };
 }
 
-export function loadSettings(file: string): Settings {
+/** Null when the file is missing or broken, which can also mean the user is halfway through an edit. */
+export function readSettings(file: string): Settings | null {
   let raw: string;
   try {
     raw = readFileSync(file, 'utf8');
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return null;
   }
   try {
     return parseSettings(JSON.parse(raw) as unknown);
   } catch (error) {
     logEvent('settings_invalid', { error: errorName(error) });
-    return { ...DEFAULT_SETTINGS };
+    return null;
   }
+}
+
+export function loadSettings(file: string): Settings {
+  return readSettings(file) ?? { ...DEFAULT_SETTINGS };
 }
 
 /** Atomic and owner-only. A failure costs the user's choice for this run, not protection. */

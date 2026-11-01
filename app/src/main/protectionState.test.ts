@@ -85,10 +85,13 @@ describe('feed', () => {
     expect(view(state).pulse).toEqual({ seq: 1, level: 'finding' });
   });
 
-  it('falls back to the rule id when the name table has not arrived', () => {
+  it('shows the rule id until the name table arrives, then the name', () => {
     const state = transition(up(), { type: 'audit', event: audit('REDACT'), at: T0 });
-
     expect(view(state).feed[0]?.ruleName).toBe('aws-access-key-id');
+
+    const named = transition(state, { type: 'rules', names: { 'aws-access-key-id': 'AWS key' } });
+
+    expect(view(named).feed[0]?.ruleName).toBe('AWS key');
   });
 
   it('ignores ALLOW events and events without findings', () => {
@@ -102,7 +105,7 @@ describe('feed', () => {
     const state = transition(up(), { type: 'audit', event: audit('WARN'), at: T0 });
 
     expect(view(state).hidden).toBe(0);
-    expect(view(state).today).toEqual({ hidden: 0, warnings: 1 });
+    expect(view(state).today).toMatchObject({ hidden: 0, warnings: 1 });
     expect(view(state).pulse?.level).toBe('warn');
   });
 
@@ -146,7 +149,7 @@ describe('feed', () => {
     let state = transition(up(), { type: 'audit', event: audit('REDACT', ['a']), at: T0 });
     state = transition(state, { type: 'audit', event: audit('REDACT', ['b']), at: nextDay });
 
-    expect(view(state).today).toEqual({ hidden: 1, warnings: 0 });
+    expect(view(state).today).toMatchObject({ hidden: 1, warnings: 0 });
     expect(view(state).hidden).toBe(2);
   });
 });

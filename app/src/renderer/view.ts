@@ -1,4 +1,5 @@
 import { assertNever } from '../shared/assertNever';
+import { localDay } from '../shared/day';
 import { t } from '../shared/i18n';
 import type { FeedRow, Snapshot } from '../shared/ipc';
 
@@ -82,8 +83,11 @@ export function panelSubheader(snapshot: Snapshot): string {
     : '';
 }
 
-export function footerToday(snapshot: Snapshot): string {
-  const { hidden, warnings } = snapshot.today;
+/** Checks the day here, because nothing in main changes at midnight until the next finding. */
+export function footerToday(snapshot: Snapshot, now: number): string {
+  const current = snapshot.today.day === localDay(now);
+  const hidden = current ? snapshot.today.hidden : 0;
+  const warnings = current ? snapshot.today.warnings : 0;
   return t('footer.today', {
     hidden,
     warnings: t(warnings === 1 ? 'footer.warning' : 'footer.warnings', { n: warnings }),
