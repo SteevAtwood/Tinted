@@ -125,7 +125,10 @@ tinted/
 │   └── core-bench/               # JMH
 ├── rules/
 │   ├── gitleaks.toml             # vendored upstream file (pinned commit) — see Phase 1
-│   └── tinted-rules.json    # generated/curated rule set actually loaded
+│   ├── tinted-curated.json       # hand-written rules
+│   ├── tinted-rule-meta.json     # pinned commit, excludes, category and severity overrides
+│   ├── tinted-rules.json         # generated rule set the engine loads, never edited by hand
+│   └── import-report.txt         # generated: counts and every skipped rule with its reason
 ├── policies/
 │   └── default.json
 ├── fixtures/
