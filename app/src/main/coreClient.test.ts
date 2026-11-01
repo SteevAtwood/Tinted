@@ -99,6 +99,7 @@ describe('core client', () => {
       action: 'REDACT',
       findings: [{ ruleId: 'r', fingerprint: 'f', action: 'WARN' }],
       redactedText: 'clean text',
+      skipped: false,
     });
   });
 
@@ -113,6 +114,14 @@ describe('core client', () => {
 
     expect(url).toBe('/v1/redact');
     expect(result.redactedText).toBeNull();
+  });
+
+  it('says when a paused core scanned nothing', async () => {
+    const client = await serve((_req, res) =>
+      json(res, { action: 'ALLOW', findings: [], skipped: true }),
+    );
+
+    await expect(client.check('text')).resolves.toMatchObject({ skipped: true });
   });
 
   it('reports the status of a refused check and never quotes the text', async () => {

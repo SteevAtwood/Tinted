@@ -16,10 +16,16 @@ export const Channel = {
   undo: 'tinted:undo',
 } as const;
 
+/** Why the core could not help. */
 export type ErrorReason = 'offline' | 'timeout';
 
+/** Why the pill is red: the core, or a clipboard Tinted cannot read. */
+export type ProtectionErrorReason = ErrorReason | 'clipboard';
+
 export type ProtectionView =
-  { kind: 'on' } | { kind: 'off'; pausedSince: number } | { kind: 'error'; reason: ErrorReason };
+  | { kind: 'on' }
+  | { kind: 'off'; pausedSince: number }
+  | { kind: 'error'; reason: ProtectionErrorReason };
 
 export type RowAction = 'REDACT' | 'WARN' | 'BLOCK';
 

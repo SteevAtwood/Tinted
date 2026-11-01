@@ -1,14 +1,16 @@
 import { createHmac, randomBytes } from 'node:crypto';
-import type { ErrorReason } from '../shared/ipc';
+import type { ErrorReason, RowAction } from '../shared/ipc';
 import type { CheckResult, CoreClient } from './coreClient';
 import { CoreRequestError } from './coreClient';
 import { errorName, logEvent } from './log';
-import type { ClipboardFinding } from './protectionState';
+import type { ClipboardFinding, NewClipboardFinding } from './protectionState';
 
 const POLL_MS = 500;
 const UNDO_WINDOW_MS = 30_000;
 /** A text the core keeps refusing is left alone, or it would turn the pill red forever. */
 const MAX_CHECK_ATTEMPTS = 3;
+const READ_TIMEOUT_MS = 2000;
+const READ_FAILURES_BEFORE_ERROR = 3;
 const TOO_LARGE = 413;
 
 /** The system clipboard in production, an in-memory one in tests. */
@@ -20,13 +22,20 @@ export interface ClipboardPort {
 
 export interface SensorEvents {
   /** The clipboard holds these secrets now. */
-  onFindings(findings: ClipboardFinding[]): void;
+  onFindings(findings: NewClipboardFinding[]): void;
   /** The clipboard no longer holds anything to clean. */
   onSettled(): void;
-  onCleaned(findings: ClipboardFinding[], auto: boolean): void;
+  /**
+   * @param cleaned what left the clipboard
+   * @param remaining what is still there: auto-clean follows the policy, which may only warn
+   */
+  onCleaned(cleaned: ClipboardFinding[], auto: boolean, remaining: ClipboardFinding[]): void;
+  /** @param findings everything back in the clipboard */
   onUndone(findings: ClipboardFinding[]): void;
   onUndoExpired(): void;
   onCheckFailed(reason: ErrorReason): void;
+  /** The clipboard cannot be read, so "Protected" would be a lie until this turns false. */
+  onReadFailing(failing: boolean): void;
 }
 
 export interface SensorDeps {
@@ -38,6 +47,11 @@ export interface SensorDeps {
   maxInputBytes(): number | null;
   autoClean(): boolean;
   events: SensorEvents;
+}
+
+interface Pending {
+  hash: string;
+  findings: ClipboardFinding[];
 }
 
 /**
@@ -53,14 +67,17 @@ export class ClipboardSensor {
   private running = false;
   private acting = false;
   private lastSeen: string | null = null;
-  private lastOwnWrite: string | null = null;
+  /** Bumped by every write of ours, so a read or check that started before it is thrown away. */
+  private writes = 0;
   private failedHash: string | null = null;
   private failures = 0;
-  private pending: { hash: string; findings: ClipboardFinding[] } | null = null;
+  private readFailures = 0;
+  private readFailing = false;
+  private pending: Pending | null = null;
   private undo: {
     original: string;
     cleanedHash: string;
-    previous: { hash: string; findings: ClipboardFinding[] };
+    previous: Pending;
     timer: ReturnType<typeof setTimeout>;
   } | null = null;
 
@@ -103,22 +120,61 @@ export class ClipboardSensor {
     return createHmac('sha256', this.hashKey).update(text, 'utf8').digest('hex');
   }
 
+  /** Bounded, because a read that never answers would stop the sensor for good. */
+  private async read(): Promise<string> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        this.deps.clipboard.readText(),
+        new Promise<string>((_resolve, reject) => {
+          timer = setTimeout(() => reject(new Error('clipboard read timed out')), READ_TIMEOUT_MS);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async readForWatching(): Promise<string | null> {
+    try {
+      const text = await this.read();
+      this.readFailures = 0;
+      if (this.readFailing) {
+        this.readFailing = false;
+        this.deps.events.onReadFailing(false);
+      }
+      return text;
+    } catch (error) {
+      this.readFailures += 1;
+      logEvent('sensor_read_failed', { error: errorName(error), attempts: this.readFailures });
+      if (this.readFailures >= READ_FAILURES_BEFORE_ERROR && !this.readFailing) {
+        this.readFailing = true;
+        this.deps.events.onReadFailing(true);
+      }
+      return null;
+    }
+  }
+
   private async look(): Promise<void> {
     const client = this.deps.client();
     const limit = this.deps.maxInputBytes();
     if (!client || limit === null) {
       return;
     }
-    const text = await this.deps.clipboard.readText();
+    const writes = this.writes;
+    const text = await this.readForWatching();
+    if (text === null || writes !== this.writes) {
+      return;
+    }
     const hash = this.hash(text);
     if (hash === this.lastSeen) {
       return;
     }
-    if (hash === this.lastOwnWrite) {
-      this.lastSeen = hash;
-      return;
+    // Something else is in the clipboard now, so Undo has nothing left to put back over.
+    if (this.undo) {
+      this.forgetUndo();
+      this.deps.events.onUndoExpired();
     }
-    this.lastOwnWrite = null;
     if (text.length === 0 || Buffer.byteLength(text, 'utf8') > limit) {
       this.lastSeen = hash;
       this.settle();
@@ -132,6 +188,7 @@ export class ClipboardSensor {
     text: string,
     hash: string,
   ): Promise<void> {
+    const writes = this.writes;
     let result: CheckResult;
     try {
       result = await client.check(text);
@@ -139,18 +196,32 @@ export class ClipboardSensor {
       this.onCheckError(error, hash);
       return;
     }
+    // The core was already paused, so it scanned nothing. On resume this text still needs a look.
+    if (result.skipped || writes !== this.writes) {
+      return;
+    }
     this.lastSeen = hash;
     this.failedHash = null;
     this.failures = 0;
-    const findings = metadataOf(result);
+    const findings = result.findings.filter((finding) => finding.action !== 'ALLOW');
     if (findings.length === 0) {
       this.settle();
       return;
     }
-    this.pending = { hash, findings };
-    this.deps.events.onFindings(findings);
-    if (this.deps.autoClean() && result.action === 'REDACT' && result.redactedText !== null) {
-      await this.replace(text, hash, result.redactedText, true);
+    const pending = findings.map(toFinding);
+    this.pending = { hash, findings: pending };
+    this.deps.events.onFindings(
+      findings.map((finding) => ({ ...toFinding(finding), action: finding.action as RowAction })),
+    );
+    if (
+      this.deps.autoClean() &&
+      this.deps.isActive() &&
+      result.action === 'REDACT' &&
+      result.redactedText !== null
+    ) {
+      const replaced = findings.filter((finding) => finding.action === 'REDACT').map(toFinding);
+      const remaining = findings.filter((finding) => finding.action !== 'REDACT').map(toFinding);
+      await this.replace(text, hash, result.redactedText, true, replaced, remaining);
     }
   }
 
@@ -192,7 +263,7 @@ export class ClipboardSensor {
     }
     this.acting = true;
     try {
-      const text = await this.deps.clipboard.readText();
+      const text = await this.read();
       if (this.hash(text) !== pending.hash) {
         // Something newer was copied. It is not ours to overwrite, and the next tick checks it.
         this.settle();
@@ -200,7 +271,7 @@ export class ClipboardSensor {
       }
       const result = await client.redact(text);
       if (result.redactedText !== null) {
-        await this.replace(text, pending.hash, result.redactedText, false);
+        await this.replace(text, pending.hash, result.redactedText, false, pending.findings, []);
       }
     } catch (error) {
       logEvent('sensor_clean_failed', { error: errorName(error) });
@@ -215,13 +286,15 @@ export class ClipboardSensor {
     originalHash: string,
     redacted: string,
     auto: boolean,
+    cleaned: ClipboardFinding[],
+    remaining: ClipboardFinding[],
   ): Promise<void> {
     const pending = this.pending;
-    if (!pending || this.hash(await this.deps.clipboard.readText()) !== originalHash) {
+    if (!pending || this.hash(await this.read()) !== originalHash) {
       return;
     }
     const cleanedHash = await this.write(redacted);
-    this.pending = null;
+    this.pending = remaining.length > 0 ? { hash: cleanedHash, findings: remaining } : null;
     this.forgetUndo();
     this.undo = {
       original,
@@ -232,7 +305,7 @@ export class ClipboardSensor {
         this.deps.events.onUndoExpired();
       }, UNDO_WINDOW_MS),
     };
-    this.deps.events.onCleaned(pending.findings, auto);
+    this.deps.events.onCleaned(cleaned, auto, remaining);
   }
 
   /** Puts the original back, if the clipboard still holds what Clean left there. */
@@ -243,7 +316,7 @@ export class ClipboardSensor {
     }
     this.acting = true;
     try {
-      if (this.hash(await this.deps.clipboard.readText()) !== undo.cleanedHash) {
+      if (this.hash(await this.read()) !== undo.cleanedHash) {
         this.forgetUndo();
         this.deps.events.onUndoExpired();
         return;
@@ -259,10 +332,14 @@ export class ClipboardSensor {
     }
   }
 
-  /** Clears first, or the HTML copy of the secret stays there for a paste into a rich field. */
+  /**
+   * Clears first, or the HTML copy of the secret stays there for a paste into a rich field. What we
+   * wrote counts as seen from here on, so the secret coming back is a change and gets checked.
+   */
   private async write(text: string): Promise<string> {
     const hash = this.hash(text);
-    this.lastOwnWrite = hash;
+    this.writes += 1;
+    this.lastSeen = hash;
     this.deps.clipboard.clear();
     await this.deps.clipboard.writeText(text);
     return hash;
@@ -276,8 +353,6 @@ export class ClipboardSensor {
   }
 }
 
-function metadataOf(result: CheckResult): ClipboardFinding[] {
-  return result.findings
-    .filter((finding) => finding.action !== 'ALLOW')
-    .map((finding) => ({ ruleId: finding.ruleId, fingerprint: finding.fingerprint }));
+function toFinding(finding: CheckResult['findings'][number]): ClipboardFinding {
+  return { ruleId: finding.ruleId, fingerprint: finding.fingerprint };
 }

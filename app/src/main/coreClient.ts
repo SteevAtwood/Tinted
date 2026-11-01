@@ -46,6 +46,8 @@ export interface CheckResult {
   action: 'ALLOW' | RowAction;
   findings: CheckedFinding[];
   redactedText: string | null;
+  /** The core was paused and scanned nothing, which is not the same as finding nothing. */
+  skipped: boolean;
 }
 
 export interface CoreClient {
@@ -113,7 +115,12 @@ function parseCheckResult(value: unknown, endpoint: string): CheckResult {
     }
     return { ruleId: f['ruleId'], fingerprint: f['fingerprint'], action: f['action'] };
   });
-  return { action, findings: parsed, redactedText: redactedText ?? null };
+  return {
+    action,
+    findings: parsed,
+    redactedText: redactedText ?? null,
+    skipped: v['skipped'] === true,
+  };
 }
 
 /** Null for anything that is not a usable event, so a bad frame costs one row and not the stream. */
