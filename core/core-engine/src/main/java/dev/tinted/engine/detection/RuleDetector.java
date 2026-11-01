@@ -25,7 +25,7 @@ public final class RuleDetector implements Detector {
     List<RawMatch> matches = new ArrayList<>();
     for (RuleSet.CompiledRule compiled : rules.compiled()) {
       if (Thread.currentThread().isInterrupted()) {
-        break;
+        throw new ScanInterruptedException();
       }
       Rule rule = compiled.rule();
       if (!rule.keywords().isEmpty() && rule.keywords().stream().noneMatch(lower::contains)) {

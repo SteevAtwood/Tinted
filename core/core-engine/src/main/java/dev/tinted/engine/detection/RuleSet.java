@@ -89,7 +89,7 @@ public final class RuleSet {
   }
 
   private static CompiledRule compile(Rule rule) {
-    if (rule.id() == null || !RULE_ID.matches(rule.id())) {
+    if (rule == null || rule.id() == null || !RULE_ID.matches(rule.id())) {
       throw new RuleSetException("rule has an invalid id");
     }
     String id = rule.id();
@@ -100,7 +100,8 @@ public final class RuleSet {
       throw new RuleSetException("rule " + id + " is missing regex, category, or severity");
     }
     if (rule.keywords() == null
-        || rule.keywords().stream().anyMatch(k -> !k.equals(k.toLowerCase(Locale.ROOT)))) {
+        || rule.keywords().stream()
+            .anyMatch(k -> k == null || !k.equals(k.toLowerCase(Locale.ROOT)))) {
       throw new RuleSetException("rule " + id + " needs lowercase keywords");
     }
     if (rule.entropy() < 0) {
