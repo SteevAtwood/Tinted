@@ -1,0 +1,176 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "aws-access-key-id",
+      "name": "AWS access key",
+      "description": "AWS access key ID",
+      "regex": "\\b((?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16})\\b",
+      "secretGroup": 1,
+      "keywords": [
+        "a3t",
+        "akia",
+        "asia",
+        "abia",
+        "acca"
+      ],
+      "entropy": 3.0,
+      "category": "cloud-credential",
+      "severity": "CRITICAL",
+      "source": "tinted"
+    },
+    {
+      "id": "aws-secret-access-key",
+      "name": "AWS secret key",
+      "description": "AWS secret access key in an assignment",
+      "regex": "(?i)aws[A-Za-z0-9_ .-]{0,20}(?:secret|sk)[A-Za-z0-9_ .-]{0,20}[\"']?\\s*(?:=|:)\\s*[\"']?([A-Za-z0-9/+=]{40})(?:[^A-Za-z0-9/+=]|$)",
+      "secretGroup": 1,
+      "keywords": [
+        "aws"
+      ],
+      "entropy": 4.0,
+      "category": "cloud-credential",
+      "severity": "CRITICAL",
+      "source": "tinted"
+    },
+    {
+      "id": "github-pat",
+      "name": "GitHub token",
+      "description": "GitHub personal access token",
+      "regex": "\\b(ghp_[A-Za-z0-9]{36})\\b",
+      "secretGroup": 1,
+      "keywords": [
+        "ghp_"
+      ],
+      "entropy": 3.0,
+      "category": "code-host-token",
+      "severity": "CRITICAL",
+      "source": "tinted"
+    },
+    {
+      "id": "github-fine-grained-pat",
+      "name": "GitHub fine-grained PAT",
+      "description": "GitHub fine-grained personal access token",
+      "regex": "\\b(github_pat_[A-Za-z0-9_]{82})\\b",
+      "secretGroup": 1,
+      "keywords": [
+        "github_pat_"
+      ],
+      "entropy": 3.0,
+      "category": "code-host-token",
+      "severity": "CRITICAL",
+      "source": "tinted"
+    },
+    {
+      "id": "anthropic-api-key",
+      "name": "Anthropic API key",
+      "description": "Anthropic API key",
+      "regex": "\\b(sk-ant-[a-z0-9]{2,8}-[A-Za-z0-9_-]{32,120})(?:[^A-Za-z0-9_-]|$)",
+      "secretGroup": 1,
+      "keywords": [
+        "sk-ant-"
+      ],
+      "entropy": 3.5,
+      "category": "ai-api-key",
+      "severity": "CRITICAL",
+      "source": "tinted"
+    },
+    {
+      "id": "openai-api-key",
+      "name": "OpenAI API key",
+      "description": "OpenAI API key, project and legacy formats",
+      "regex": "\\b(sk-(?:(?:proj|svcacct|admin)-[A-Za-z0-9_-]{40,}|[A-Za-z0-9]{32,}))(?:[^A-Za-z0-9_-]|$)",
+      "secretGroup": 1,
+      "keywords": [
+        "sk-"
+      ],
+      "entropy": 3.5,
+      "category": "ai-api-key",
+      "severity": "CRITICAL",
+      "source": "tinted"
+    },
+    {
+      "id": "slack-token",
+      "name": "Slack token",
+      "description": "Slack bot, user, or app token",
+      "regex": "\\b((?:xox[abeoprs]|xapp)-[0-9A-Za-z-]{20,})(?:[^0-9A-Za-z-]|$)",
+      "secretGroup": 1,
+      "keywords": [
+        "xox",
+        "xapp-"
+      ],
+      "entropy": 3.0,
+      "category": "chat-token",
+      "severity": "HIGH",
+      "source": "tinted"
+    },
+    {
+      "id": "stripe-access-token",
+      "name": "Stripe key",
+      "description": "Stripe secret or restricted key",
+      "regex": "\\b((?:sk|rk)_(?:live|test|prod)_[A-Za-z0-9]{16,})\\b",
+      "secretGroup": 1,
+      "keywords": [
+        "sk_live_",
+        "sk_test_",
+        "sk_prod_",
+        "rk_live_",
+        "rk_test_",
+        "rk_prod_"
+      ],
+      "entropy": 3.0,
+      "category": "payment-key",
+      "severity": "CRITICAL",
+      "source": "tinted"
+    },
+    {
+      "id": "jwt",
+      "name": "JSON web token",
+      "description": "Signed JSON web token",
+      "regex": "\\b(eyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,})\\b",
+      "secretGroup": 1,
+      "keywords": [
+        "eyj"
+      ],
+      "entropy": 3.0,
+      "category": "session-token",
+      "severity": "HIGH",
+      "source": "tinted"
+    },
+    {
+      "id": "private-key",
+      "name": "Private key",
+      "description": "PEM private key block",
+      "regex": "(?s)(-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----.{32,}?-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----)",
+      "secretGroup": 1,
+      "keywords": [
+        "private key"
+      ],
+      "entropy": 0,
+      "category": "private-key",
+      "severity": "CRITICAL",
+      "source": "tinted"
+    },
+    {
+      "id": "generic-api-key",
+      "name": "Possible secret",
+      "description": "Password, secret, token, or API key in an assignment",
+      "regex": "(?i)(?:password|passwd|pwd|secret|token|api[_-]?key)[A-Za-z0-9_-]{0,20}[\"']?\\s*(?::=|=>|=|:)\\s*(?:\"([^\"$<{\\n][^\"\\n]{7,127})\"|'([^'$<{\\n][^'\\n]{7,127})'|([^\"'\\s()<>{}\\[\\]$,;.:]{8,128})(?:[\\s,;)]|$))",
+      "secretGroup": 0,
+      "keywords": [
+        "password",
+        "passwd",
+        "pwd",
+        "secret",
+        "token",
+        "api_key",
+        "api-key",
+        "apikey"
+      ],
+      "entropy": 3.2,
+      "category": "generic",
+      "severity": "MEDIUM",
+      "source": "tinted"
+    }
+  ]
+}
