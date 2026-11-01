@@ -1,6 +1,6 @@
 import { BrowserWindow, screen } from 'electron';
 import { Channel, type Snapshot } from '../shared/ipc';
-import { ALLOW_CAPTURE, loadPage, WEB_PREFERENCES } from './electronWindow';
+import { ALLOW_CAPTURE, keepWindowAlive, loadPage, WEB_PREFERENCES } from './electronWindow';
 import { clampOffset, PANEL_WINDOW_SIZE, PILL_WINDOW_SIZE, pillBounds } from './pillBounds';
 
 export interface PillWindowOptions {
@@ -37,6 +37,8 @@ export class PillWindow {
       focusable: false,
       skipTaskbar: true,
       alwaysOnTop: true,
+      // Tinted is rarely the active app, and without this the first click only activates the window.
+      acceptFirstMouse: true,
       // A non-activating panel takes the keyboard for its buttons and Esc without pulling the user's
       // app out of the foreground.
       ...(process.platform === 'darwin' ? { type: 'panel' } : {}),
@@ -51,11 +53,20 @@ export class PillWindow {
         this.options.onClickedAway();
       }
     });
-    this.window.webContents.on('did-finish-load', () => this.send());
+    // The page still counts as loading during this event, and it is listening by now.
+    this.window.webContents.on('did-finish-load', () => {
+      if (this.snapshot) {
+        this.window.webContents.send(Channel.snapshot, this.snapshot);
+      }
+    });
+    keepWindowAlive(this.window, 'index.html');
     loadPage(this.window, 'index.html');
   }
 
   render(snapshot: Snapshot, show: boolean): void {
+    if (this.window.isDestroyed()) {
+      return;
+    }
     this.snapshot = snapshot;
     this.applyExpanded(snapshot.expanded);
     this.send();
@@ -69,7 +80,12 @@ export class PillWindow {
   }
 
   private send(): void {
-    if (this.snapshot && !this.window.webContents.isLoading()) {
+    if (
+      this.snapshot &&
+      !this.window.isDestroyed() &&
+      !this.window.webContents.isLoading() &&
+      !this.window.webContents.isCrashed()
+    ) {
       this.window.webContents.send(Channel.snapshot, this.snapshot);
     }
   }

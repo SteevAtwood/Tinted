@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { app, type BrowserWindow, type WebPreferences } from 'electron';
+import { logEvent } from './log';
 
 /** Set on every window, so nobody has to trust a default. */
 export const WEB_PREFERENCES: WebPreferences = {
@@ -23,6 +24,35 @@ export const ALLOW_CAPTURE = !app.isPackaged && process.env['TINTED_DEV_ALLOW_CA
 export function loadPage(window: BrowserWindow, page: 'index.html' | 'edge.html'): void {
   const url = devServerUrl ? `${devServerUrl}/${page}` : `${APP_ORIGIN}/${page}`;
   window.loadURL(url).catch(() => app.exit(1));
+}
+
+const CRASH_RELOAD_MS = 1000;
+
+let quitting = false;
+
+/** Lets the windows close. Call right before app.quit(). */
+export function allowWindowsToClose(): void {
+  quitting = true;
+}
+
+/**
+ * Keeps a window showing state for the life of the app. Without this, Cmd+W or a script could close
+ * the pill, and a crashed renderer would leave a blank one, with the state left only in the tray.
+ */
+export function keepWindowAlive(window: BrowserWindow, page: 'index.html' | 'edge.html'): void {
+  window.on('close', (event) => {
+    if (!quitting) {
+      event.preventDefault();
+    }
+  });
+  window.webContents.on('render-process-gone', (_event, details) => {
+    logEvent('renderer_gone', { reason: details.reason, page });
+    setTimeout(() => {
+      if (!window.isDestroyed()) {
+        loadPage(window, page);
+      }
+    }, CRASH_RELOAD_MS);
+  });
 }
 
 /** Only our own pages get to call into main. */

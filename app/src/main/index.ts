@@ -5,6 +5,7 @@ import {
   app,
   globalShortcut,
   ipcMain,
+  Menu,
   net,
   protocol,
   screen,
@@ -20,12 +21,12 @@ import { spawnCore } from './coreSpawn';
 import { readDaemonFile } from './daemonFile';
 import { dataDir, logDir } from './dirs';
 import { EdgeWindows } from './edgeWindows';
-import { isAppUrl } from './electronWindow';
+import { allowWindowsToClose, isAppUrl } from './electronWindow';
 import { hotkeyLabel } from './hotkey';
 import { logEvent } from './log';
 import { PillWindow } from './pillWindow';
 import { toSnapshot } from './protectionState';
-import { loadSettings, saveSettings } from './settings';
+import { loadSettings, readSettings, saveSettings } from './settings';
 import { TrayController } from './trayController';
 
 // Tests point the whole app and its core at a temp home. Never honored in a packaged build.
@@ -69,6 +70,8 @@ function start(): void {
   denyAllPermissions();
   serveBundledFiles();
   app.dock?.hide();
+  // The default menu would bring Cmd+W, reload, and devtools shortcuts along.
+  Menu.setApplicationMenu(null);
 
   const settings = loadSettings(settingsFile);
   const hotkeyRegistered = registerHotkey(settings.hotkey, () => {
@@ -87,6 +90,7 @@ function start(): void {
   });
   const controller: AppController = new AppController({
     settings,
+    readSettings: () => readSettings(settingsFile),
     saveSettings: (next) => saveSettings(settingsFile, next),
     hotkeyHint: hotkeyRegistered ? hotkeyLabel(settings.hotkey, process.platform) : '',
     render: (state, snapshot) => {
@@ -94,7 +98,8 @@ function start(): void {
       pill.render(snapshot, state.settled && current.showPill);
       tray.render({
         kind: snapshot.protection.kind,
-        hotkey: current.hotkey,
+        // What is registered, not what the file says now. A new hotkey applies after a restart.
+        hotkey: settings.hotkey,
         hotkeyFailed: !hotkeyRegistered,
         showPill: current.showPill,
         edgeGlow: current.edgeGlow,
@@ -180,7 +185,10 @@ function start(): void {
     event.preventDefault();
     quitting = true;
     controller.dispose();
-    void core.shutdown().finally(() => app.quit());
+    void core.shutdown().finally(() => {
+      allowWindowsToClose();
+      app.quit();
+    });
   });
 
   core.start();
@@ -212,13 +220,15 @@ function openPreferences(): void {
   void shell.openPath(settingsFile);
 }
 
+// Electron's default userData differs from the data directory by case alone, which is the same
+// folder on a default macOS volume, and its files do not belong beside the salt. This comes first
+// because the single-instance lock lives in userData, so a test's temp home gets its own lock.
+mkdirSync(dataDirectory, { recursive: true, mode: 0o700 });
+app.setPath('userData', join(dataDirectory, 'electron'));
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  // Electron's default userData differs from the data directory by case alone, which is the same
-  // folder on a default macOS volume. The salt's directory must stay private, so it gets its own.
-  mkdirSync(dataDirectory, { recursive: true, mode: 0o700 });
-  app.setPath('userData', join(dataDirectory, 'electron'));
   denyNavigationAndPopups();
   app.on('window-all-closed', () => undefined);
   app.on('will-quit', () => globalShortcut.unregisterAll());

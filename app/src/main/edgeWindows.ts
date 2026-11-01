@@ -1,6 +1,6 @@
 import { BrowserWindow, screen } from 'electron';
 import { Channel, type EdgeCommand } from '../shared/ipc';
-import { ALLOW_CAPTURE, loadPage, WEB_PREFERENCES } from './electronWindow';
+import { ALLOW_CAPTURE, keepWindowAlive, loadPage, WEB_PREFERENCES } from './electronWindow';
 
 /** Longest effect, docs/DESIGN.md §7: the sweep takes 300 + 200 + 600 ms. */
 const EFFECT_MS = 1200;
@@ -44,6 +44,8 @@ export class EdgeWindows {
       focusable: false,
       skipTaskbar: true,
       alwaysOnTop: true,
+      // macOS otherwise pushes the window below the menu bar, and its bottom edge off the screen.
+      enableLargerThanScreen: true,
       webPreferences: WEB_PREFERENCES,
     });
     window.setAlwaysOnTop(true, 'screen-saver');
@@ -56,6 +58,7 @@ export class EdgeWindows {
         window.webContents.send(Channel.edge, this.last);
       }
     });
+    keepWindowAlive(window, 'edge.html');
     loadPage(window, 'edge.html');
     return window;
   }
@@ -67,15 +70,20 @@ export class EdgeWindows {
       this.hideTimer = null;
     }
     for (const window of this.windows) {
+      if (window.isDestroyed()) {
+        continue;
+      }
       window.showInactive();
-      if (!window.webContents.isLoading()) {
+      if (!window.webContents.isLoading() && !window.webContents.isCrashed()) {
         window.webContents.send(Channel.edge, command);
       }
     }
     if (command.rest === 0) {
       this.hideTimer = setTimeout(() => {
         for (const window of this.windows) {
-          window.hide();
+          if (!window.isDestroyed()) {
+            window.hide();
+          }
         }
       }, EFFECT_MS);
     }
