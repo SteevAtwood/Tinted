@@ -134,6 +134,7 @@ class CheckEndpointIT {
       assertThat(body.get("action").asText()).isEqualTo("ALLOW");
       assertThat(body.get("findings")).isEmpty();
       assertThat(body.has("redactedText")).isFalse();
+      assertThat(body.has("skipped")).isFalse();
     }
   }
 
@@ -284,6 +285,7 @@ class CheckEndpointIT {
 
       assertThat(body.get("action").asText()).isEqualTo("ALLOW");
       assertThat(body.get("findings")).isEmpty();
+      assertThat(body.get("skipped").asBoolean()).isTrue();
       assertThat(calls).hasValue(1);
       assertThat(daemon.counter("skippedOff")).isEqualTo(1);
       assertThat(daemon.counter("checks")).isEqualTo(2);

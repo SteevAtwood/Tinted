@@ -41,14 +41,21 @@ final class ApiTypes {
       List<FindingBody> findings,
       String redactedText,
       String policyId,
-      long durationNanos) {
+      long durationNanos,
+      Boolean skipped) {
     static CheckResponse of(Decision decision, Function<Finding, Action> actionFor) {
+      return of(decision, actionFor, false);
+    }
+
+    static CheckResponse of(
+        Decision decision, Function<Finding, Action> actionFor, boolean skipped) {
       return new CheckResponse(
           decision.action(),
           decision.findings().stream().map(f -> body(f, actionFor.apply(f))).toList(),
           decision.redactedText().orElse(null),
           decision.policyId(),
-          decision.durationNanos());
+          decision.durationNanos(),
+          skipped ? Boolean.TRUE : null);
     }
 
     private static FindingBody body(Finding f, Action action) {

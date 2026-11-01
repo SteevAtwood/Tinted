@@ -40,6 +40,7 @@ final class Checker implements AutoCloseable {
   private final Function<Finding, Action> actionFor;
   private final ExecutorService scans;
   private final AtomicLong nextEventId = new AtomicLong();
+  private final Decision skipped;
   private volatile Mode mode = Mode.ON;
 
   Checker(
@@ -55,6 +56,7 @@ final class Checker implements AutoCloseable {
     this.counters = counters;
     this.sinks = List.copyOf(sinks);
     this.actionFor = actionFor;
+    this.skipped = new Decision(Action.ALLOW, List.of(), Optional.empty(), policyId, 0, 0);
     // A scan that missed its deadline keeps its thread until the engine notices the interrupt. The
     // bounds stop a burst of those from taking every core.
     int threads = Math.max(2, Runtime.getRuntime().availableProcessors() / 2);
@@ -76,11 +78,16 @@ final class Checker implements AutoCloseable {
     this.mode = mode;
   }
 
+  /** True for the answer given while paused: nothing was scanned, which is not a clean result. */
+  boolean wasSkipped(Decision decision) {
+    return decision == skipped;
+  }
+
   Decision check(String text, Source source) {
     counters.checks.increment();
     if (mode == Mode.OFF) {
       counters.skippedOff.increment();
-      return new Decision(Action.ALLOW, List.of(), Optional.empty(), policyId, 0, 0);
+      return skipped;
     }
     counters.scans.increment();
     GuardInput input = new GuardInput(text, source, policyId);

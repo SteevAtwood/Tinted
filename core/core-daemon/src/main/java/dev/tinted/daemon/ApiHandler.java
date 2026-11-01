@@ -15,6 +15,7 @@ import dev.tinted.daemon.ApiTypes.RulesResponse;
 import dev.tinted.daemon.ApiTypes.ShutdownResponse;
 import dev.tinted.daemon.ApiTypes.StatusResponse;
 import dev.tinted.engine.model.Action;
+import dev.tinted.engine.model.Decision;
 import dev.tinted.engine.model.Finding;
 import java.io.IOException;
 import java.io.InputStream;
@@ -197,10 +198,9 @@ final class ApiHandler implements HttpHandler {
 
   private void check(HttpExchange exchange) throws IOException {
     CheckRequest request = readTextRequest(exchange);
+    Decision decision = checker.check(request.text(), request.source());
     sendJson(
-        exchange,
-        200,
-        CheckResponse.of(checker.check(request.text(), request.source()), info.actionFor()));
+        exchange, 200, CheckResponse.of(decision, info.actionFor(), checker.wasSkipped(decision)));
   }
 
   private void redact(HttpExchange exchange) throws IOException {
