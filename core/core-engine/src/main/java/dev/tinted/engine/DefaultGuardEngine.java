@@ -44,6 +44,15 @@ public final class DefaultGuardEngine implements GuardEngine {
 
   @Override
   public Decision evaluate(GuardInput input) {
+    return run(input, false);
+  }
+
+  @Override
+  public Decision redactAll(GuardInput input) {
+    return run(input, true);
+  }
+
+  private Decision run(GuardInput input, boolean everything) {
     long started = System.nanoTime();
     String text = input.text();
     checkSize(text);
@@ -61,15 +70,20 @@ public final class DefaultGuardEngine implements GuardEngine {
     }
     List<Scored> resolved = resolveOverlaps(scored, text);
 
-    Action action =
+    Action strongest =
         resolved.stream().map(Scored::action).max(Comparator.naturalOrder()).orElse(Action.ALLOW);
+    Action action = everything && strongest != Action.ALLOW ? Action.REDACT : strongest;
     Optional<String> redacted =
         action == Action.REDACT
             ? Optional.of(
                 Redactor.redact(
                     text,
                     resolved.stream()
-                        .filter(s -> s.action() == Action.REDACT)
+                        .filter(
+                            s ->
+                                everything
+                                    ? s.action() != Action.ALLOW
+                                    : s.action() == Action.REDACT)
                         .map(Scored::finding)
                         .toList()))
             : Optional.empty();
