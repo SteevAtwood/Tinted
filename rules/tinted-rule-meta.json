@@ -1,0 +1,72 @@
+{
+  "upstream": {
+    "repository": "https://github.com/gitleaks/gitleaks",
+    "commit": "83d9cd684c87d95d656c1458ef04895a7f1cbd8e",
+    "date": "2026-03-12"
+  },
+  "defaults": {
+    "category": "api-token",
+    "severity": "HIGH"
+  },
+  "exclude": {
+    "aws-access-token": "same format as the curated aws-access-key-id",
+    "curl-auth-header": "same headers as the curated authorization-header",
+    "hashicorp-tf-password": "without its .tf path condition it fires on every password assignment",
+    "slack-app-token": "same format as the curated slack-token",
+    "slack-bot-token": "same format as the curated slack-token",
+    "slack-legacy-bot-token": "same format as the curated slack-token",
+    "slack-legacy-token": "same format as the curated slack-token",
+    "slack-legacy-workspace-token": "same format as the curated slack-token",
+    "slack-user-token": "same format as the curated slack-token"
+  },
+  "inherit": {
+    "aws-access-key-id": "aws-access-token"
+  },
+  "rules": {
+    "anthropic-admin-api-key": {
+      "category": "ai-api-key",
+      "severity": "CRITICAL",
+      "name": "Anthropic admin key"
+    },
+    "github-app-token": {
+      "category": "code-host-token",
+      "severity": "CRITICAL",
+      "name": "GitHub app token"
+    },
+    "github-oauth": {
+      "category": "code-host-token",
+      "severity": "CRITICAL",
+      "name": "GitHub OAuth token"
+    },
+    "github-refresh-token": {
+      "category": "code-host-token",
+      "severity": "CRITICAL",
+      "name": "GitHub refresh token"
+    },
+    "gitlab-pat": {
+      "category": "code-host-token",
+      "severity": "CRITICAL",
+      "name": "GitLab token"
+    },
+    "gcp-api-key": {
+      "category": "cloud-credential",
+      "severity": "CRITICAL",
+      "name": "Google API key"
+    },
+    "npm-access-token": {
+      "category": "package-registry-token",
+      "severity": "CRITICAL",
+      "name": "npm token"
+    },
+    "pypi-upload-token": {
+      "category": "package-registry-token",
+      "severity": "CRITICAL",
+      "name": "PyPI token"
+    },
+    "slack-webhook-url": {
+      "category": "chat-token",
+      "severity": "HIGH",
+      "name": "Slack webhook URL"
+    }
+  }
+}
