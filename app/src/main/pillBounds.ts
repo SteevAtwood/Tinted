@@ -6,19 +6,30 @@ export interface Rect {
 }
 
 /**
- * The pill window is a transparent strip under the menu bar. It is larger than the pill itself
- * (max 320 x 36 px, docs/DESIGN.md §4) so the ring, glow, and shadow are not clipped. The pill
- * sits 12 px below the top of the work area; the renderer applies that offset.
+ * Tight windows, per docs/DESIGN.md §9: each is larger than what it shows only so the ring, glow, and
+ * shadow are not clipped. The content sits 12 px below the top of the work area; the renderer applies
+ * that offset. The panel is 360 x at most 440 px.
  */
-export const PILL_WINDOW_SIZE = { width: 368, height: 76 } as const;
+export const PILL_WINDOW_SIZE = { width: 392, height: 76 } as const;
+export const PANEL_WINDOW_SIZE = { width: 392, height: 476 } as const;
 
-/** Top-center of the given display's work area. */
-export function pillBounds(
-  workArea: Rect,
-  size: { width: number; height: number } = PILL_WINDOW_SIZE,
-): Rect {
+interface Size {
+  width: number;
+  height: number;
+}
+
+/** How far a window can move from the center and stay on the display. */
+export function clampOffset(workArea: Rect, size: Size, offset: number): number {
+  const limit = Math.max(0, Math.floor((workArea.width - size.width) / 2));
+  return Math.min(limit, Math.max(-limit, Math.round(offset)));
+}
+
+/** Top-center of the display's work area, moved sideways by the user's drag. */
+export function pillBounds(workArea: Rect, size: Size = PILL_WINDOW_SIZE, offset = 0): Rect {
   return {
-    x: Math.round(workArea.x + (workArea.width - size.width) / 2),
+    x:
+      Math.round(workArea.x + (workArea.width - size.width) / 2) +
+      clampOffset(workArea, size, offset),
     y: workArea.y,
     width: size.width,
     height: size.height,

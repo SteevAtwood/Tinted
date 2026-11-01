@@ -20,3 +20,5 @@ coverage/
 .env
 .env.*
 !fixtures/**
+app/test-results/
+app/playwright-report/

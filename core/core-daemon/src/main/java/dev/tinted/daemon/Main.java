@@ -86,7 +86,7 @@ public final class Main {
             AppDirs.logDir(),
             new DefaultGuardEngine(rules, policy, salt),
             policy.id(),
-            rules.rules().size(),
+            rules.rules(),
             policy.maxInputBytes(),
             Daemon.CHECK_TIMEOUT));
   }

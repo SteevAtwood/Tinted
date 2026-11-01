@@ -284,6 +284,7 @@ Semantics:
 |---|---|---|
 | `GET` | `/v1/health` | `{ "status": "ok", "version": "...", "mode": "ON" }` |
 | `GET` | `/v1/status` | mode, version, policyId, ruleCount, maxInputBytes, counters since start |
+| `GET` | `/v1/rules` | `{ "rules": [{ "id": "...", "name": "..." }] }`, the short names the feed shows |
 | `POST` | `/v1/mode` | `{ "mode": "ON" \| "OFF" }` → new status |
 | `POST` | `/v1/check` | `{ "text": "...", "source": "CLIPBOARD" }` → `Decision` JSON (redactedText included only for REDACT) |
 | `GET` | `/v1/events` | SSE stream of `AuditEvent` (metadata only); at most 8 subscribers, then `503` |
@@ -313,11 +314,14 @@ log cannot be written, the check still answers and the `auditFailures` counter g
 > DESIGN.md wins on anything visual.
 
 ### Windows
-- **PillWindow**: `frame: false`, `transparent: true`, `resizable: false`, `focusable: false`
+- **PillWindow**: a non-activating `type: 'panel'` window on macOS, `frame: false`,
+  `transparent: true`, `resizable: false`, `focusable: false`
   (except when expanded), `alwaysOnTop` level `'screen-saver'`,
   `setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })`,
   `setContentProtection(true)` (hidden from screen capture), top-center of the active display.
-  Collapsed: ~180×36 px pill. Expanded on click: ~360×420 panel with the event feed.
+  Collapsed: ~180×36 px pill. Expanded on click: ~360×420 panel with the event feed. The window is
+  resized tightly around each, with room for the glow.
+- **EdgeWindows**: one click-through window per display, hidden whenever no glow rests on it.
 - Security: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, strict CSP,
   no remote content, IPC channels whitelisted in preload.
 
@@ -333,7 +337,8 @@ Respect `prefers-reduced-motion`. Group repeated identical findings (same finger
 60 s) into one feed row with a counter.
 
 ### Hotkey
-- Default `CommandOrControl+Shift+E` (configurable in `settings.json`; final choice TBD).
+- Default `CommandOrControl+Shift+E` (configurable in `settings.json`; final choice TBD). A new
+  hotkey applies after a restart. If it cannot be registered, the tray menu says so.
 - Toggles ON ↔ OFF via `POST /v1/mode`. If the core is down, hotkey shows ERROR state, not OFF.
 - Optional reminder: if OFF for > 20 min, pulse grey pill once (setting, default on).
 
@@ -440,9 +445,12 @@ AC
 - Hotkey toggles ON/OFF and the state survives app restart.
 - Pill is invisible in a screen recording (content protection) — verify manually, note in docs.
 
+The checks a person has to run are in `docs/manual-checks.md`.
+
 ### Phase 5 — Clipboard sensor
 Tasks
 - Polling sensor (§8), own-write tracking, REDACT / WARN flows, `autoClean` setting.
+- Toast row (DESIGN.md §7), since its text and its Undo describe a clean that only exists from here.
 
 AC
 - Copy a fixture with an AWS key → feed row appears < 1 s → **[Clean clipboard]** → pasted text

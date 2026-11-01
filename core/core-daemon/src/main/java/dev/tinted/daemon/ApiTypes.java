@@ -67,6 +67,10 @@ final class ApiTypes {
 
   record ShutdownResponse(String status) {}
 
+  record RuleBody(String id, String name) {}
+
+  record RulesResponse(List<RuleBody> rules) {}
+
   record ErrorResponse(ErrorBody error) {
     static ErrorResponse of(ApiError error) {
       return new ErrorResponse(new ErrorBody(error.code));

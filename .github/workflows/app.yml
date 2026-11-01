@@ -5,10 +5,16 @@ on:
     branches: [main]
     paths:
       - 'app/**'
+      - 'core/**'
+      - 'rules/**'
+      - 'policies/**'
       - '.github/workflows/app.yml'
   pull_request:
     paths:
       - 'app/**'
+      - 'core/**'
+      - 'rules/**'
+      - 'policies/**'
       - '.github/workflows/app.yml'
 
 permissions:
@@ -33,3 +39,30 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+
+  # The real app and the real daemon jar. macOS, because that is the platform v1 ships on.
+  e2e:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.13.0'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Build the daemon jar
+        working-directory: core
+        run: ./mvnw -B -ntp -pl core-daemon -am package -DskipTests -DskipITs
+      - name: Install the app
+        working-directory: app
+        run: npm ci && npx install-electron
+      - name: Run the smoke tests
+        working-directory: app
+        run: npm run e2e

@@ -49,8 +49,8 @@ Implement as CSS custom properties in `app/src/renderer/styles/tokens.css`.
 ```css
 :root {
   /* glass */
-  --tint-glass-bg:            rgba(22, 24, 30, 0.58);
-  --tint-glass-bg-expanded:   rgba(22, 24, 30, 0.72);
+  --tint-glass-bg:            rgba(22, 24, 30, 0.85);
+  --tint-glass-bg-expanded:   rgba(22, 24, 30, 0.90);
   --tint-glass-border:        rgba(255, 255, 255, 0.14);
   --tint-glass-highlight:     rgba(255, 255, 255, 0.08);   /* top inner highlight */
   --tint-glass-blur:          24px;
@@ -60,7 +60,11 @@ Implement as CSS custom properties in `app/src/renderer/styles/tokens.css`.
   /* text */
   --tint-text:                rgba(255, 255, 255, 0.92);
   --tint-text-muted:          rgba(255, 255, 255, 0.58);
-  --tint-text-faint:          rgba(255, 255, 255, 0.38);
+  --tint-text-faint:          rgba(255, 255, 255, 0.54);
+  --tint-link:                #93C5FD;
+  --tint-error-text:          #FCA5A5;
+  --tint-row-bg:              rgba(255, 255, 255, 0.045);
+  --tint-divider:             rgba(255, 255, 255, 0.07);
 
   /* state: ON (protected) */
   --tint-on:                  #3B82F6;
@@ -103,13 +107,17 @@ Implement as CSS custom properties in `app/src/renderer/styles/tokens.css`.
 
 @media (prefers-color-scheme: light) {
   :root {
-    --tint-glass-bg:          rgba(248, 249, 252, 0.62);
-    --tint-glass-bg-expanded: rgba(248, 249, 252, 0.80);
+    --tint-glass-bg:          rgba(248, 249, 252, 0.85);
+    --tint-glass-bg-expanded: rgba(248, 249, 252, 0.92);
     --tint-glass-border:      rgba(0, 0, 0, 0.10);
     --tint-glass-highlight:   rgba(255, 255, 255, 0.60);
     --tint-text:              rgba(10, 12, 16, 0.90);
-    --tint-text-muted:        rgba(10, 12, 16, 0.58);
-    --tint-text-faint:        rgba(10, 12, 16, 0.38);
+    --tint-text-muted:        rgba(10, 12, 16, 0.68);
+    --tint-text-faint:        rgba(10, 12, 16, 0.62);
+    --tint-link:              #1D4ED8;
+    --tint-error-text:        #991B1B;
+    --tint-row-bg:            rgba(0, 0, 0, 0.045);
+    --tint-divider:           rgba(0, 0, 0, 0.08);
     --tint-shadow:            0 8px 28px rgba(0, 0, 0, 0.14);
   }
 }
@@ -133,7 +141,8 @@ The pill follows the system appearance (dark/light). State colors stay the same 
           ╰──────────────────────────────────────────╯
 ```
 
-- Size: height **36 px**, width **auto, min 200 / max 320 px**, padding `0 14px`.
+- Size: height **36 px**, width **auto, min 200 / max 320 px** (356 px in ERROR, so
+  `core not responding` fits in full), padding `0 14px`.
 - Position: top-center of the display containing the mouse cursor, **12 px** below the menu
   bar (`workArea.y + 12`). Draggable horizontally along the top edge; position remembered
   per display.
@@ -175,6 +184,9 @@ The pill follows the system appearance (dark/light). State colors stay the same 
   (`vibrancy: 'hud'`, `visualEffectState: 'active'`) and keep the CSS background slightly
   translucent on top of it. On other OSes fall back to the solid-ish `--tint-glass-bg`
   (no blur). Document this in `architecture.md`.
+  **As built:** no vibrancy on any OS for v1. Native vibrancy fills the whole window rectangle, and
+  its corner radius cannot match the 18 px pill, so a square of blur would show around it. Glass
+  opacity went up instead (§3), which is what keeps text at 4.5:1 over any wallpaper without a blur.
 - Hover: background → `--tint-glass-bg-expanded`, cursor pointer. Click → expand to Panel.
 - The window is click-through **outside** the pill's rounded rect (see §9).
 

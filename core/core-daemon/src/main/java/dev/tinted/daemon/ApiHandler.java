@@ -10,6 +10,8 @@ import dev.tinted.daemon.ApiTypes.CheckResponse;
 import dev.tinted.daemon.ApiTypes.ErrorResponse;
 import dev.tinted.daemon.ApiTypes.HealthResponse;
 import dev.tinted.daemon.ApiTypes.ModeRequest;
+import dev.tinted.daemon.ApiTypes.RuleBody;
+import dev.tinted.daemon.ApiTypes.RulesResponse;
 import dev.tinted.daemon.ApiTypes.ShutdownResponse;
 import dev.tinted.daemon.ApiTypes.StatusResponse;
 import java.io.IOException;
@@ -43,7 +45,11 @@ final class ApiHandler implements HttpHandler {
   private record Route(String method, Endpoint endpoint) {}
 
   /** Passed in, so this class does not depend on the lifecycle that owns it. */
-  record Info(String version, String policyId, int ruleCount, int maxInputBytes) {}
+  record Info(String version, String policyId, List<RuleBody> rules, int maxInputBytes) {
+    Info {
+      rules = List.copyOf(rules);
+    }
+  }
 
   private final Set<String> allowedHosts;
   private final byte[] token;
@@ -73,6 +79,7 @@ final class ApiHandler implements HttpHandler {
         Map.of(
             "/v1/health", new Route("GET", this::health),
             "/v1/status", new Route("GET", this::status),
+            "/v1/rules", new Route("GET", this::rules),
             "/v1/mode", new Route("POST", this::mode),
             "/v1/check", new Route("POST", this::check),
             "/v1/events", new Route("GET", events::stream),
@@ -161,9 +168,13 @@ final class ApiHandler implements HttpHandler {
         checker.mode(),
         info.version(),
         info.policyId(),
-        info.ruleCount(),
+        info.rules().size(),
         info.maxInputBytes(),
         counters.snapshot());
+  }
+
+  private void rules(HttpExchange exchange) throws IOException {
+    sendJson(exchange, 200, new RulesResponse(info.rules()));
   }
 
   private void mode(HttpExchange exchange) throws IOException {
