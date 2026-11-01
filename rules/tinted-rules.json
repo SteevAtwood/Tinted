@@ -5,7 +5,7 @@
       "id": "aws-access-key-id",
       "name": "AWS access key",
       "description": "AWS access key ID",
-      "regex": "\\b((?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16})\\b",
+      "regex": "(?:\\b|\\\\[nrt]|%[0-9A-Fa-f]{2})((?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16})\\b",
       "secretGroup": 1,
       "keywords": [
         "a3t",
@@ -23,10 +23,12 @@
       "id": "aws-secret-access-key",
       "name": "AWS secret key",
       "description": "AWS secret access key in an assignment",
-      "regex": "(?i)aws[A-Za-z0-9_ .-]{0,20}(?:secret|sk)[A-Za-z0-9_ .-]{0,20}[\"']?\\s*(?:=|:)\\s*[\"']?([A-Za-z0-9/+=]{40})(?:[^A-Za-z0-9/+=]|$)",
+      "regex": "(?i)(?:aws[A-Za-z0-9_ .-]{0,20}(?:secret|[_. -]sk\\b)|secret_?access_?key)[A-Za-z0-9_ .-]{0,20}\\\\?[\"']?(?:[ \\t]*(?:=>|:=|=|:)[ \\t]*|[ \\t]+)\\\\?[\"']?([A-Za-z0-9/+=]{40})(?:[^A-Za-z0-9/+=]|$)",
       "secretGroup": 1,
       "keywords": [
-        "aws"
+        "aws",
+        "secretaccesskey",
+        "secret_access_key"
       ],
       "entropy": 4.0,
       "category": "cloud-credential",
@@ -37,7 +39,7 @@
       "id": "github-pat",
       "name": "GitHub token",
       "description": "GitHub personal access token",
-      "regex": "\\b(ghp_[A-Za-z0-9]{36})\\b",
+      "regex": "(?:\\b|\\\\[nrt]|%[0-9A-Fa-f]{2})(ghp_[A-Za-z0-9]{36})\\b",
       "secretGroup": 1,
       "keywords": [
         "ghp_"
@@ -51,7 +53,7 @@
       "id": "github-fine-grained-pat",
       "name": "GitHub fine-grained PAT",
       "description": "GitHub fine-grained personal access token",
-      "regex": "\\b(github_pat_[A-Za-z0-9_]{82})\\b",
+      "regex": "(?:\\b|\\\\[nrt]|%[0-9A-Fa-f]{2})(github_pat_[A-Za-z0-9_]{82})\\b",
       "secretGroup": 1,
       "keywords": [
         "github_pat_"
@@ -65,7 +67,7 @@
       "id": "anthropic-api-key",
       "name": "Anthropic API key",
       "description": "Anthropic API key",
-      "regex": "\\b(sk-ant-[a-z0-9]{2,8}-[A-Za-z0-9_-]{32,120})(?:[^A-Za-z0-9_-]|$)",
+      "regex": "(?:\\b|\\\\[nrt]|%[0-9A-Fa-f]{2})(sk-ant-[a-z0-9]{2,8}-[A-Za-z0-9_-]{32,})(?:[^A-Za-z0-9_-]|$)",
       "secretGroup": 1,
       "keywords": [
         "sk-ant-"
@@ -79,7 +81,7 @@
       "id": "openai-api-key",
       "name": "OpenAI API key",
       "description": "OpenAI API key, project and legacy formats",
-      "regex": "\\b(sk-(?:(?:proj|svcacct|admin)-[A-Za-z0-9_-]{40,}|[A-Za-z0-9]{32,}))(?:[^A-Za-z0-9_-]|$)",
+      "regex": "(?:\\b|\\\\[nrt]|%[0-9A-Fa-f]{2})(sk-(?:(?:proj|svcacct|admin)-[A-Za-z0-9_-]{40,}|[A-Za-z0-9]{32,}))(?:[^A-Za-z0-9_-]|$)",
       "secretGroup": 1,
       "keywords": [
         "sk-"
@@ -93,7 +95,7 @@
       "id": "slack-token",
       "name": "Slack token",
       "description": "Slack bot, user, or app token",
-      "regex": "\\b((?:xox[abeoprs]|xapp)-[0-9A-Za-z-]{20,})(?:[^0-9A-Za-z-]|$)",
+      "regex": "(?:\\b|\\\\[nrt]|%[0-9A-Fa-f]{2})((?:xox[abcdeoprs]-|xapp-[0-9]-)[0-9A-Za-z-]{20,})(?:[^0-9A-Za-z-]|$)",
       "secretGroup": 1,
       "keywords": [
         "xox",
@@ -108,7 +110,7 @@
       "id": "stripe-access-token",
       "name": "Stripe key",
       "description": "Stripe secret or restricted key",
-      "regex": "\\b((?:sk|rk)_(?:live|test|prod)_[A-Za-z0-9]{16,})\\b",
+      "regex": "(?:\\b|\\\\[nrt]|%[0-9A-Fa-f]{2})((?:sk|rk)_(?:live|test|prod)_[A-Za-z0-9]{16,})\\b",
       "secretGroup": 1,
       "keywords": [
         "sk_live_",
@@ -127,7 +129,7 @@
       "id": "jwt",
       "name": "JSON web token",
       "description": "Signed JSON web token",
-      "regex": "\\b(eyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,})\\b",
+      "regex": "(?:\\b|\\\\[nrt]|%[0-9A-Fa-f]{2})(eyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,})",
       "secretGroup": 1,
       "keywords": [
         "eyj"
@@ -141,7 +143,7 @@
       "id": "private-key",
       "name": "Private key",
       "description": "PEM private key block",
-      "regex": "(?s)(-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----.{32,}?-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----)",
+      "regex": "(?s)(-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----(?:.{32,}?-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----|[A-Za-z0-9+/=\\r\\n\\\\]{64,}))",
       "secretGroup": 1,
       "keywords": [
         "private key"
@@ -155,7 +157,7 @@
       "id": "generic-api-key",
       "name": "Possible secret",
       "description": "Password, secret, token, or API key in an assignment",
-      "regex": "(?i)(?:password|passwd|pwd|secret|token|api[_-]?key)[A-Za-z0-9_-]{0,20}[\"']?\\s*(?::=|=>|=|:)\\s*(?:\"([^\"$<{\\n][^\"\\n]{7,127})\"|'([^'$<{\\n][^'\\n]{7,127})'|([^\"'\\s()<>{}\\[\\]$,;.:]{8,128})(?:[\\s,;)]|$))",
+      "regex": "(?i)(?:password|passwd|pwd|secret|token|api[_-]?key)(?:(?:[_-]|key|value|access|hash)[A-Za-z0-9_-]{0,20})?\\\\?[\"']?[ \\t]*(?::=|=>|=|:)[ \\t]*(?:\"([^\"$<{\\[\\n][^\"\\n]{7,})\"|'([^'$<{\\[\\n][^'\\n]{7,})'|\\\\\"([^\"\\\\$<{\\[\\n][^\"\\\\\\n]{7,})\\\\\"|([^\"'\\s()<>{}\\[\\]$,;.:/][^\"'\\s()<>{}\\[\\]$,;.:&]{7,})(?:[\\s,;)\"'\\]}>&]|$))",
       "secretGroup": 0,
       "keywords": [
         "password",
@@ -168,6 +170,41 @@
         "apikey"
       ],
       "entropy": 3.2,
+      "category": "generic",
+      "severity": "MEDIUM",
+      "source": "tinted"
+    },
+    {
+      "id": "generic-env-secret",
+      "name": "Possible secret",
+      "description": "Password, secret, token, or API key in an env-style assignment",
+      "regex": "(?m)^[ \\t]*(?:export[ \\t]+)?[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY)[A-Z0-9_]*=([^\\s\"'$/#][^\\s\"']{7,})",
+      "secretGroup": 1,
+      "keywords": [
+        "password",
+        "passwd",
+        "secret",
+        "token",
+        "api_key",
+        "apikey"
+      ],
+      "entropy": 2.5,
+      "category": "generic",
+      "severity": "MEDIUM",
+      "source": "tinted"
+    },
+    {
+      "id": "generic-password-literal",
+      "name": "Possible password",
+      "description": "Quoted password literal, including short values",
+      "regex": "(?i)(?:password|passwd|pwd)[A-Za-z0-9_-]{0,20}\\\\?[\"']?[ \\t]*(?::=|=>|=|:)[ \\t]*(?:\"([^\"$<{\\[\\n][^\"\\n]{7,})\"|'([^'$<{\\[\\n][^'\\n]{7,})')",
+      "secretGroup": 0,
+      "keywords": [
+        "password",
+        "passwd",
+        "pwd"
+      ],
+      "entropy": 2.5,
       "category": "generic",
       "severity": "MEDIUM",
       "source": "tinted"
