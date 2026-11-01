@@ -12,7 +12,9 @@ import dev.tinted.engine.model.Finding;
 import dev.tinted.engine.model.GuardInput;
 import dev.tinted.engine.model.Source;
 import dev.tinted.engine.policy.PolicyLoader;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -28,6 +30,17 @@ class FixtureRedactionTest {
   private static final Path ROOT = Path.of(System.getProperty("tinted.fixtures"));
   private static final GuardEngine ENGINE =
       new DefaultGuardEngine(RuleSet.bundled(), PolicyLoader.bundled(), new byte[32]);
+
+  private static final GuardEngine REDACT_ALL =
+      new DefaultGuardEngine(
+          RuleSet.bundled(),
+          PolicyLoader.load(
+              new ByteArrayInputStream(
+                  """
+                  {"id":"all","version":1,"defaultAction":"REDACT","maxInputBytes":1048576,"rules":[]}
+                  """
+                      .getBytes(StandardCharsets.UTF_8))),
+          new byte[32]);
 
   private static List<JsonNode> cases(String label) throws IOException {
     List<JsonNode> cases = new ArrayList<>();
@@ -81,6 +94,20 @@ class FixtureRedactionTest {
     assertThat(check(text).redactedText().orElseThrow().equals(redacted))
         .as("%s is not repeatable", file)
         .isTrue();
+  }
+
+  /** Under a policy that redacts everything, no rule may fire on any fixture's redacted output. */
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("truePositives")
+  void withEverythingRedactedNoRuleFiresAgain(String file) throws IOException {
+    String text = Files.readString(ROOT.resolve(file));
+
+    String redacted =
+        REDACT_ALL.evaluate(new GuardInput(text, Source.CLI, null)).redactedText().orElseThrow();
+
+    Decision again = REDACT_ALL.evaluate(new GuardInput(redacted, Source.CLI, null));
+    assertThat(again.findings().isEmpty()).as("%s found again after redaction", file).isTrue();
+    assertThat(again.redactedText().isPresent()).as("%s changes on a second pass", file).isFalse();
   }
 
   @ParameterizedTest(name = "{0}")
