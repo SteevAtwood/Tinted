@@ -52,7 +52,7 @@ tokens, passwords, private keys) to the model.
                                         │ Authorization: Bearer <local token>
 ┌───────────────────────────────────────▼────────────────────────────────────────────┐
 │  Java core daemon (Java 21)                                                        │
-│   api/        HTTP server (JDK HttpServer + virtual threads), auth, limits, SSE    │
+│   api/        HTTP server (JDK HttpServer + platform threads), auth, limits, SSE   │
 │   engine/     GuardEngine: detect → evaluate policy → redact → Decision            │
 │   detection/  Detector SPI, rule-based detectors (RE2/J), entropy, keyword prefilter│
 │   policy/     JSON policy model, validation, precedence, allowlists                │
@@ -80,12 +80,12 @@ tokens, passwords, private keys) to the model.
 
 | Area | Choice | Notes |
 |---|---|---|
-| Core language | Java 21 (LTS) | records, sealed types, virtual threads |
+| Core language | Java 21 (LTS) | records, sealed types |
 | Build | Maven 3.9+, multi-module | `core-engine`, `core-daemon`, `core-cli`, `core-bench` |
 | Regex | RE2/J (`com.google.re2j`) | linear time → no ReDoS; gitleaks rules are RE2-style |
 | JSON | Jackson | policies, API payloads |
 | TOML | `jackson-dataformat-toml` | importing gitleaks rules (build-time conversion is fine too) |
-| HTTP server | JDK `com.sun.net.httpserver.HttpServer` | no framework; virtual-thread executor |
+| HTTP server | JDK `com.sun.net.httpserver.HttpServer` | no framework; platform-thread executor, because the server blocks inside `synchronized` and pins virtual threads on Java 21 (§7) |
 | Tests | JUnit 5, AssertJ | parameterized tests over fixtures |
 | Benchmarks | JMH | separate module |
 | Desktop app | Electron (current stable), TypeScript, Vite | `electron-builder` for dmg |
@@ -180,7 +180,8 @@ public record Decision(
     List<Finding> findings,
     Optional<String> redactedText,   // present only when action == REDACT
     String policyId,
-    long durationNanos
+    long durationNanos,
+    int allowlisted                  // findings the policy allowlist dropped; only for /v1/status
 ) {}
 ```
 
@@ -254,23 +255,45 @@ Semantics:
   `{ "port": 51234, "token": "<32 random bytes base64url>", "pid": 1234, "version": "0.1.0" }`.
 - Every request requires `Authorization: Bearer <token>`; compare in constant time.
 - Reject non-loopback `Host` headers and any `Origin` header (blocks browser DNS-rebinding).
-- Request body limit = policy `maxInputBytes`; over the limit → `413` + `action: BLOCK`
-  semantics documented.
-- Per-request timeout 200 ms for `/v1/check` → on timeout respond `503` (client treats as error state).
+- A second daemon in the same data directory exits with code `3`. An exclusive lock on
+  `daemon.lock` decides this, so a killed daemon cannot lock out the next one, and the `daemon.json`
+  it left gets replaced. A clean stop deletes `daemon.json`.
+- `--exit-on-stdin-eof` stops the daemon when stdin closes. The app spawns it with a pipe it never
+  writes to, so a crashed app leaves no daemon behind.
+- Request body limit: `6 × maxInputBytes + 1 KiB` on `/v1/check`, because JSON can turn one byte into
+  a six-byte escape. The decoded text must then fit `maxInputBytes`. Over either limit → `413`, which
+  means the client treats the text as `BLOCK`: it was not scanned and must not be pasted.
+- Timeout 200 ms for the scan in `/v1/check` → on timeout respond `503` (client treats as error
+  state). The scan is interrupted. More concurrent scans than the bounded pool holds → `503` as well.
+- Requests run on platform threads. Java 21 pins a virtual thread blocked inside `synchronized`, and
+  the JDK server reads requests that way, so as many half-sent requests as there are cores would stop
+  the server before any token check (measured: 18 connections on 16 logical cores). A half-sent
+  request is closed after 5 s and the server holds at most 128 connections.
+- Errors are `{ "error": { "code": "..." } }` with a fixed code: `bad_request`, `unauthorized`,
+  `forbidden`, `not_found`, `method_not_allowed`, `payload_too_large`, `internal`, `timeout`, `busy`.
 
 | Method | Path | Body / Response |
 |---|---|---|
 | `GET` | `/v1/health` | `{ "status": "ok", "version": "...", "mode": "ON" }` |
-| `GET` | `/v1/status` | mode, policyId, rule count, counters since start |
+| `GET` | `/v1/status` | mode, version, policyId, ruleCount, maxInputBytes, counters since start |
 | `POST` | `/v1/mode` | `{ "mode": "ON" \| "OFF" }` → new status |
 | `POST` | `/v1/check` | `{ "text": "...", "source": "CLIPBOARD" }` → `Decision` JSON (redactedText included only for REDACT) |
-| `GET` | `/v1/events` | SSE stream of `AuditEvent` (metadata only) |
-| `POST` | `/v1/shutdown` | graceful stop (used by Electron on quit) |
+| `GET` | `/v1/events` | SSE stream of `AuditEvent` (metadata only); at most 8 subscribers, then `503` |
+| `POST` | `/v1/shutdown` | `202`, then a graceful stop (used by Electron on quit) |
 
 When mode is `OFF`, `/v1/check` returns `ALLOW` with empty findings and does **not** scan.
 
+`/v1/check` responds with `action`, `findings` (`ruleId`, `category`, `severity`, `start`, `end`,
+`fingerprint`), `policyId`, `durationNanos`, and `redactedText` for `REDACT` only. The mode starts
+`ON` on every daemon start and lives in memory, so the app restores the user's choice after spawning.
+
+A check that finds nothing produces no event, so the audit log does not become a timeline of every
+copy. The counters on `/v1/status` still count it. A subscriber that falls 256 events behind is
+dropped and reconnects. It then reads `/v1/status`, because missed events are not replayed.
+
 `AuditEvent`: `{ id, timestamp, source, action, findings: [{ruleId, category, severity, fingerprint}], durationMicros }`.
-Also appended as JSON lines to `~/Library/Logs/Tinted/audit.jsonl` (rotate at 5 MB, keep 3).
+Also appended as JSON lines to `~/Library/Logs/Tinted/audit.jsonl` (rotate at 5 MB, keep 3). If the
+log cannot be written, the check still answers and the `auditFailures` counter grows.
 
 ---
 
@@ -308,8 +331,8 @@ Respect `prefers-reduced-motion`. Group repeated identical findings (same finger
 ### Clipboard sensor
 - Poll `clipboard.readText()` every 500 ms while mode is ON. Compare SHA-256 of the text with
   the last seen hash; only changed text is sent to `/v1/check`.
-- Skip if text is empty, larger than `maxInputBytes`, or equal to the text Tinted itself
-  just wrote (track hash of own writes).
+- Skip if text is empty, larger than `maxInputBytes` (from `/v1/status`), or equal to the text
+  Tinted itself just wrote (track hash of own writes).
 - On `REDACT`: show feed row `"AWS access key ×1 · clipboard"` with buttons
   **[Clean clipboard]** **[Keep]** **[Allow this one]** (adds fingerprint to allowlist via
   future endpoint — Phase 6). Setting `autoClean: true` cleans without asking.
@@ -322,7 +345,8 @@ Respect `prefers-reduced-motion`. Group repeated identical findings (same finger
 ### Core process lifecycle
 - In dev: run `core-daemon` jar with system Java 21. In packaged app: bundled `jlink` runtime
   under `extraResources/jre`.
-- Spawn on app start, wait for `daemon.json` + `/v1/health` (timeout 5 s), health-check every 2 s.
+- Spawn on app start with `--exit-on-stdin-eof` and a stdin pipe held open, wait for `daemon.json` +
+  `/v1/health` (timeout 5 s), health-check every 2 s.
 - Crash → ERROR state, restart with backoff (1 s, 2 s, 5 s, then every 30 s).
 - On quit: `POST /v1/shutdown`, then kill after 2 s.
 
@@ -384,7 +408,7 @@ AC
 
 ### Phase 3 — Daemon
 Tasks
-- HTTP server per §7 with virtual-thread executor, auth filter, Host/Origin checks, size limit,
+- HTTP server per §7 with a platform-thread executor, auth filter, Host/Origin checks, size limit,
   timeout, JSON error format.
 - Mode state, counters, in-memory event bus, SSE endpoint, audit JSONL sink with rotation.
 - `daemon.json` handling with `0600` permissions; delete on shutdown.
