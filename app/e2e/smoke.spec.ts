@@ -23,6 +23,15 @@ interface DaemonFile {
 
 const AWS_KEY = 'AKIATINTEDFAKE234567';
 
+/** Exists at runtime, but Electron's typings leave it out. */
+interface WithPreferences {
+  getLastWebPreferences(): {
+    contextIsolation?: boolean;
+    nodeIntegration?: boolean;
+    sandbox?: boolean;
+  } | null;
+}
+
 let home: string;
 let running: ElectronApplication | null = null;
 
@@ -105,18 +114,122 @@ test('keeps its windows locked down, and its files private', async () => {
   await expect(status(pill)).toContainText('Protected', { timeout: 15_000 });
 
   const windows = await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows().map((w) => ({
-      alwaysOnTop: w.isAlwaysOnTop(),
-      contentProtected: w.isContentProtected(),
-    })),
+    BrowserWindow.getAllWindows().map((w) => {
+      const preferences = (w.webContents as unknown as WithPreferences).getLastWebPreferences();
+      return {
+        alwaysOnTop: w.isAlwaysOnTop(),
+        contentProtected: w.isContentProtected(),
+        contextIsolation: preferences?.contextIsolation,
+        nodeIntegration: preferences?.nodeIntegration,
+        sandbox: preferences?.sandbox,
+      };
+    }),
   );
   expect(windows.length).toBeGreaterThanOrEqual(2);
-  expect(windows.every((w) => w.alwaysOnTop && w.contentProtected)).toBe(true);
+  for (const window of windows) {
+    expect(window).toEqual({
+      alwaysOnTop: true,
+      contentProtected: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    });
+  }
+  const hasMenu = await app.evaluate(({ Menu }) => Menu.getApplicationMenu() !== null);
+  expect(hasMenu).toBe(false);
 
   const hasNode = await pill.evaluate(() => 'require' in window || 'process' in window);
   expect(hasNode).toBe(false);
   expect(statSync(data()).mode & 0o777).toBe(0o700);
   expect(statSync(daemonFile()).mode & 0o777).toBe(0o600);
+});
+
+test('keeps its windows open when something tries to close them', async () => {
+  const { app, pill } = await launch();
+  await expect(status(pill)).toContainText('Protected', { timeout: 15_000 });
+
+  const before = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
+  await app.evaluate(({ BrowserWindow }) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.close();
+    }
+  });
+
+  await expect(status(pill)).toContainText('Protected');
+  const after = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
+  expect(after).toBe(before);
+});
+
+test('covers every display with an edge window', async () => {
+  const { app, pill } = await launch();
+  await expect(status(pill)).toContainText('Protected', { timeout: 15_000 });
+
+  const { displays, edges } = await app.evaluate(({ BrowserWindow, screen }) => ({
+    displays: screen.getAllDisplays().map((d) => d.bounds),
+    edges: BrowserWindow.getAllWindows()
+      .filter((w) => w.webContents.getURL().endsWith('/edge.html'))
+      .map((w) => w.getBounds()),
+  }));
+
+  expect(edges).toEqual(expect.arrayContaining(displays));
+  expect(edges).toHaveLength(displays.length);
+});
+
+test('shows the hotkey only when it is really registered', async () => {
+  const { app, pill } = await launch();
+  await expect(status(pill)).toContainText('Protected', { timeout: 15_000 });
+
+  const registered = await app.evaluate(({ globalShortcut }) =>
+    globalShortcut.isRegistered('CommandOrControl+Shift+E'),
+  );
+
+  if (registered) {
+    await expect(pill.locator('.pill .hint')).toBeVisible();
+  } else {
+    await expect(pill.locator('.pill .hint')).toBeHidden();
+  }
+});
+
+test('reloads the pill after its renderer crashes', async () => {
+  const { app, pill } = await launch();
+  await expect(status(pill)).toContainText('Protected', { timeout: 15_000 });
+
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()
+      .find((w) => w.webContents.getURL().endsWith('/index.html'))
+      ?.webContents.forcefullyCrashRenderer();
+  });
+
+  await expect
+    .poll(
+      () =>
+        app.evaluate(({ BrowserWindow }) => {
+          const window = BrowserWindow.getAllWindows().find((w) =>
+            w.webContents.getURL().endsWith('/index.html'),
+          );
+          if (!window || window.webContents.isCrashed() || window.webContents.isLoading()) {
+            return '';
+          }
+          // A script sent into a page that is just dying never answers, so each try gets a limit.
+          return Promise.race([
+            window.webContents.executeJavaScript(
+              "document.querySelector('.pill .label').textContent",
+            ) as Promise<string>,
+            new Promise<string>((resolve) => setTimeout(() => resolve(''), 500)),
+          ]);
+        }),
+      { timeout: 10_000 },
+    )
+    .toBe('Protected');
+});
+
+test('uses a temp home for the single-instance lock too', async () => {
+  const { app, pill } = await launch();
+  await expect(status(pill)).toContainText('Protected', { timeout: 15_000 });
+
+  const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'));
+
+  expect(userData.startsWith(data())).toBe(true);
 });
 
 test('turns red within 3 s when Java is killed, then recovers', async () => {
