@@ -1,11 +1,19 @@
 package dev.tinted.cli;
 
 import dev.tinted.engine.AppDirs;
-import dev.tinted.engine.detection.DetectionPipeline;
+import dev.tinted.engine.DefaultGuardEngine;
+import dev.tinted.engine.GuardEngine;
+import dev.tinted.engine.InputTooLargeException;
 import dev.tinted.engine.detection.RuleSet;
 import dev.tinted.engine.detection.RuleSetException;
+import dev.tinted.engine.model.Action;
+import dev.tinted.engine.model.Decision;
 import dev.tinted.engine.model.Finding;
-import dev.tinted.engine.redaction.Fingerprinter;
+import dev.tinted.engine.model.GuardInput;
+import dev.tinted.engine.model.Source;
+import dev.tinted.engine.policy.Policy;
+import dev.tinted.engine.policy.PolicyException;
+import dev.tinted.engine.policy.PolicyLoader;
 import dev.tinted.engine.redaction.SaltStore;
 import java.io.IOException;
 import java.io.InputStream;
@@ -14,6 +22,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -23,15 +32,15 @@ public final class Main {
   static final int EXIT_FINDINGS = 1;
   static final int EXIT_ERROR = 2;
 
-  /** Same as the default policy's {@code maxInputBytes}. */
-  static final int MAX_INPUT_BYTES = 1_048_576;
-
   private static final String USAGE =
       """
-      usage: tinted scan < file
+      usage: tinted scan [--redact] [--policy file] < file
         Prints each finding's rule, severity, line:col, length, and fingerprint, never the value.
         line:col are 1-based and count UTF-16 code units.
+        --redact prints the text with secrets replaced by placeholders instead.
         Exit code: 0 no findings, 1 findings, 2 error.
+      usage: tinted policy validate file
+        Checks a policy file and reports every problem with its JSON path.
       usage: tinted rules import [rules-dir]
         Regenerates tinted-rules.json and import-report.txt from gitleaks.toml, tinted-curated.json,
         and tinted-rule-meta.json. rules-dir defaults to ./rules.\
@@ -44,42 +53,104 @@ public final class Main {
   }
 
   static int run(String[] args, InputStream in, PrintStream out, PrintStream err, Path saltFile) {
-    if (args.length >= 2
-        && args.length <= 3
-        && args[0].equals("rules")
-        && args[1].equals("import")) {
-      return importRules(args.length == 3 ? args[2] : "rules", out, err);
-    }
-    if (args.length != 1 || !args[0].equals("scan")) {
+    List<String> arguments = List.of(args);
+    try {
+      if (arguments.size() >= 2
+          && arguments.size() <= 3
+          && arguments.subList(0, 2).equals(List.of("rules", "import"))) {
+        return importRules(arguments.size() == 3 ? arguments.get(2) : "rules", out, err);
+      }
+      if (arguments.size() == 3 && arguments.subList(0, 2).equals(List.of("policy", "validate"))) {
+        return validatePolicy(Path.of(arguments.get(2)), out, err);
+      }
+      if (!arguments.isEmpty() && arguments.get(0).equals("scan")) {
+        return scan(arguments.subList(1, arguments.size()), in, out, err, saltFile);
+      }
       err.println(USAGE);
       return EXIT_ERROR;
+    } catch (RuntimeException | OutOfMemoryError | StackOverflowError e) {
+      // Exit 1 means findings, so nothing unexpected may fall through to the JVM default. The
+      // class name is enough: these messages were not written with scanned text in mind.
+      err.println("failed: " + e.getClass().getSimpleName());
+      return EXIT_ERROR;
+    }
+  }
+
+  private static int scan(
+      List<String> options, InputStream in, PrintStream out, PrintStream err, Path saltFile) {
+    boolean redact = false;
+    Path policyFile = null;
+    for (int i = 0; i < options.size(); i++) {
+      if (options.get(i).equals("--redact")) {
+        redact = true;
+      } else if (options.get(i).equals("--policy") && i + 1 < options.size()) {
+        policyFile = Path.of(options.get(++i));
+      } else {
+        err.println(USAGE);
+        return EXIT_ERROR;
+      }
     }
     try {
-      byte[] bytes = in.readNBytes(MAX_INPUT_BYTES + 1);
-      if (bytes.length > MAX_INPUT_BYTES) {
-        err.println("input is larger than " + MAX_INPUT_BYTES + " bytes");
+      Policy policy = policyFile != null ? loadPolicy(policyFile) : PolicyLoader.bundled();
+      byte[] bytes = in.readNBytes(policy.maxInputBytes() + 1);
+      if (bytes.length > policy.maxInputBytes()) {
+        err.println("input is larger than " + policy.maxInputBytes() + " bytes");
         return EXIT_ERROR;
       }
       String text = decode(bytes);
       Path salt = saltFile != null ? saltFile : AppDirs.dataDir().resolve("salt");
-      Fingerprinter fingerprinter = new Fingerprinter(SaltStore.loadOrCreate(salt));
-      List<Finding> findings = new DetectionPipeline(RuleSet.bundled(), fingerprinter).scan(text);
-      print(findings, text, out);
-      return findings.isEmpty() ? EXIT_CLEAN : EXIT_FINDINGS;
+      GuardEngine engine =
+          new DefaultGuardEngine(RuleSet.bundled(), policy, SaltStore.loadOrCreate(salt));
+      Decision decision = engine.evaluate(new GuardInput(text, Source.CLI, policy.id()));
+      if (redact) {
+        return printRedacted(decision, text, out, err);
+      }
+      printTable(decision, text, out);
+      return decision.findings().isEmpty() ? EXIT_CLEAN : EXIT_FINDINGS;
     } catch (CharacterCodingException e) {
       err.println("input is not UTF-8 text");
       return EXIT_ERROR;
     } catch (IOException e) {
       err.println("cannot read input");
       return EXIT_ERROR;
-    } catch (RuleSetException | SaltStore.SaltException e) {
-      // These messages are written to name a rule or a path, never content.
+    } catch (PolicyException e) {
+      e.errors().forEach(err::println);
+      return EXIT_ERROR;
+    } catch (RuleSetException | SaltStore.SaltException | InputTooLargeException e) {
+      // These messages are written to name a rule, a path, or a limit, never content.
       err.println(e.getMessage());
       return EXIT_ERROR;
-    } catch (RuntimeException | OutOfMemoryError | StackOverflowError e) {
-      // Exit 1 means findings, so nothing unexpected may fall through to the JVM default. The
-      // class name is enough: these messages were not written with scanned text in mind.
-      err.println("scan failed: " + e.getClass().getSimpleName());
+    }
+  }
+
+  /** Redacted text goes to stdout so it can be piped. Everything else goes to stderr. */
+  private static int printRedacted(
+      Decision decision, String text, PrintStream out, PrintStream err) {
+    err.println("decision: " + decision.action() + ", findings: " + decision.findings().size());
+    if (decision.action() == Action.BLOCK) {
+      err.println("the policy blocks this text, nothing was printed");
+      return EXIT_FINDINGS;
+    }
+    out.print(decision.redactedText().orElse(text));
+    return decision.findings().isEmpty() ? EXIT_CLEAN : EXIT_FINDINGS;
+  }
+
+  private static Policy loadPolicy(Path file) throws IOException {
+    try (InputStream in = Files.newInputStream(file)) {
+      return PolicyLoader.load(in);
+    }
+  }
+
+  private static int validatePolicy(Path file, PrintStream out, PrintStream err) {
+    try {
+      Policy policy = loadPolicy(file);
+      out.println("valid: " + policy.id());
+      return EXIT_CLEAN;
+    } catch (PolicyException e) {
+      e.errors().forEach(err::println);
+      return EXIT_ERROR;
+    } catch (IOException e) {
+      err.println("cannot read " + file);
       return EXIT_ERROR;
     }
   }
@@ -113,7 +184,8 @@ public final class Main {
     return text;
   }
 
-  private static void print(List<Finding> findings, String text, PrintStream out) {
+  private static void printTable(Decision decision, String text, PrintStream out) {
+    List<Finding> findings = decision.findings();
     out.printf(
         "%-28s %-9s %-10s %-7s %s%n", "RULE", "SEVERITY", "LINE:COL", "LENGTH", "FINGERPRINT");
     for (Finding finding : findings) {
@@ -125,6 +197,7 @@ public final class Main {
           finding.length(),
           finding.fingerprint());
     }
+    out.println("decision: " + decision.action());
   }
 
   private static String position(String text, int offset) {
