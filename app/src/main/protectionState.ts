@@ -1,3 +1,4 @@
+import { assertNever } from '../shared/assertNever';
 import type { ErrorReason, FeedRow, Pulse, RowAction, Snapshot } from '../shared/ipc';
 import type { Mode } from './settings';
 
@@ -149,10 +150,6 @@ export function transition(state: AppState, event: AppEvent): AppState {
     default:
       return assertNever(event);
   }
-}
-
-function assertNever(_value: never): never {
-  throw new Error('unhandled app event');
 }
 
 /** The renderer's view of the state. Picks fields one by one, so nothing extra can cross IPC. */
