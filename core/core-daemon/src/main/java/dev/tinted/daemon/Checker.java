@@ -23,10 +23,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** Runs one check under the deadline, then records it. Owns the mode. */
+/** Runs one check under its deadline, then records it. Owns the mode. */
 final class Checker implements AutoCloseable {
   private static final System.Logger LOG = System.getLogger(Checker.class.getName());
   private static final int QUEUED_SCANS = 16;
+  private static final int CHARS_PER_EXTRA_MILLI = 1024;
 
   private final GuardEngine engine;
   private final String policyId;
@@ -94,7 +95,7 @@ final class Checker implements AutoCloseable {
       throw new ApiError.Failure(ApiError.BUSY);
     }
     try {
-      return scan.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+      return scan.get(deadline(timeout, input.text().length()).toMillis(), TimeUnit.MILLISECONDS);
     } catch (TimeoutException e) {
       scan.cancel(true);
       counters.timeouts.increment();
@@ -112,6 +113,15 @@ final class Checker implements AutoCloseable {
       LOG.log(System.Logger.Level.WARNING, "scan failed: " + e.getCause().getClass().getName());
       throw new ApiError.Failure(ApiError.INTERNAL);
     }
+  }
+
+  /**
+   * The base plus 1 ms per 1024 chars. A fixed deadline small enough for a typical copy would leave
+   * text inside the policy's limit with no verdict at all. Chars and not bytes, because the scan
+   * walks chars.
+   */
+  static Duration deadline(Duration base, int chars) {
+    return base.plusMillis(chars / CHARS_PER_EXTRA_MILLI);
   }
 
   private void publish(AuditEvent event) {

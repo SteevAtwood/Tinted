@@ -252,6 +252,34 @@ class CheckEndpointIT {
   }
 
   @Test
+  void theDeadlineGrowsWithTheText() {
+    Duration base = Daemon.CHECK_TIMEOUT;
+
+    assertThat(Checker.deadline(base, 0)).isEqualTo(Duration.ofMillis(200));
+    assertThat(Checker.deadline(base, 1023)).isEqualTo(Duration.ofMillis(200));
+    assertThat(Checker.deadline(base, 100 * 1024)).isEqualTo(Duration.ofMillis(300));
+    assertThat(Checker.deadline(base, 1024 * 1024)).isEqualTo(Duration.ofMillis(1224));
+  }
+
+  @Test
+  void aScanThatMissesTheBaseDeadlineStillAnswersForLargeText() throws Exception {
+    GuardEngine slow =
+        input -> {
+          try {
+            TimeUnit.MILLISECONDS.sleep(300);
+          } catch (InterruptedException e) {
+            throw new IllegalStateException(e.getClass().getName());
+          }
+          return CLEAN;
+        };
+    int limit = 2 * 1024 * 1024;
+    try (TestDaemon daemon = TestDaemon.with(dir, slow, limit, Duration.ofMillis(50))) {
+      assertThat(daemon.check("small").statusCode()).isEqualTo(503);
+      assertThat(daemon.check("x".repeat(1024 * 1024)).statusCode()).isEqualTo(200);
+    }
+  }
+
+  @Test
   void aBusyDaemonGets503InsteadOfQueueingForever() throws Exception {
     CountDownLatch release = new CountDownLatch(1);
     GuardEngine stuck =
