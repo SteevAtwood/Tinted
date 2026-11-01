@@ -6,7 +6,7 @@ A policy decides what happens to each finding. Detectors only report. `policies/
 
 | Key | Required | Meaning |
 | --- | --- | --- |
-| `id` | yes | Lowercase id of at most 64 letters, digits, `-`, or `_`. |
+| `id` | yes | Lowercase id of at most 64 letters, digits, `-`, or `_`, starting with a letter or digit. |
 | `version` | yes | Must be `1`. |
 | `defaultAction` | yes | Action for a finding no rule matches: `ALLOW`, `WARN`, `REDACT`, or `BLOCK`. |
 | `maxInputBytes` | yes | Largest input in UTF-8 bytes, from 1 to 16777216. |
@@ -15,13 +15,13 @@ A policy decides what happens to each finding. Detectors only report. `policies/
 
 A `match` sets at least one of `severity`, `category`, and `ruleId`, each an array. A rule matches when every key it sets matches, and a key matches when the finding's value is in its array.
 
-Unknown keys, duplicate keys, and wrong types are errors. Validation reports every problem with its JSON path and never echoes a value, because allowlist regexes may be sensitive.
+Unknown keys, duplicate keys, and wrong types are errors. Validation reports every problem it can reach with its JSON path, or the line and column for broken JSON. It never echoes a value, because allowlist regexes may be sensitive. A regex that matches empty text is an error, because it would allowlist every secret.
 
 ## How a decision is made
 
 1. **Size.** Input over `maxInputBytes` is rejected before any regex runs.
-2. **Detect.** Rules report findings. Text that is already a placeholder is never a finding. This is built into the engine, so no policy can turn it off.
-3. **Allowlist.** A finding is dropped when its rule id or fingerprint is listed, or when a regex matches its secret value. Regexes see the secret group only, not the surrounding line.
+2. **Detect.** Rules report findings. A span inside a real placeholder, one naming a rule the engine knows, is never a finding. This is built into the engine, so no policy can turn it off.
+3. **Allowlist.** A finding is dropped when its rule id or fingerprint is listed, or when a regex matches its secret value. Regexes see the secret group only, not the surrounding line, and search anywhere in it, so anchor them. An unanchored `xxxx` would drop any private key that happens to hold those letters.
 4. **Policy.** Each finding takes the action of the first matching rule, else `defaultAction`. Order matters: a broad rule placed early hides narrower ones after it.
 5. **Overlaps.** See below.
 6. **Decide.** The decision's action is the highest of its findings by `BLOCK > REDACT > WARN > ALLOW`, or `ALLOW` with no findings.
@@ -33,10 +33,10 @@ Allowlists inside rules (`rules/tinted-rules.json`) are part of what a rule mean
 
 Several rules can report the same text, so each overlapping group leaves one finding.
 
-- Stronger actions go first, and a weaker finding that touches one is dropped. A `WARN` rule can never hide a `REDACT` one, even when its match is longer.
-- Findings with the same action that overlap merge. The strongest names the result, by severity, then length, then rule id, and the result covers the union of their spans. No part of either secret stays visible.
+- Findings with an action above `ALLOW` that overlap merge into one. The strongest names it, by action, then severity, then length, then rule id. It takes that action and covers the union of their spans, and its fingerprint describes that whole span when the merge widened it.
+- An `ALLOW` finding that touches one of those is dropped.
 
-This differs from "keep the longest match" on purpose. Keeping a longer `MEDIUM` match over a `CRITICAL` key inside it would leave the key in the text.
+So a `WARN` rule can never hide a `REDACT` one, and no part of either value stays visible. This differs from "keep the longest match" on purpose: keeping a longer `MEDIUM` match over a `CRITICAL` key inside it would leave the key in the text. The cost is that a value around a key is replaced too, and two `REDACT` secrets bridged by one `WARN` match become a single placeholder.
 
 ## Actions
 
@@ -62,4 +62,6 @@ A `-2` suffix marks a different secret with the same rule and the same 6 charact
 
 ## Exit codes of `tinted scan`
 
-`0` no findings, `1` findings, `2` error. With `--redact`, the text goes to stdout and everything else goes to stderr, so the output can be piped.
+`0` no findings, `1` findings, `2` error.
+
+With `--redact`, the text goes to stdout as UTF-8 and everything else goes to stderr, so the output can be piped. **Findings with action `WARN` stay in that text**, and stderr says how many did.

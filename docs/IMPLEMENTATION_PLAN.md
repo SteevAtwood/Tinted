@@ -149,7 +149,7 @@ tinted/
 
 All test secrets in fixtures must be **fake but format-valid**, built around the visible marker
 `TINTEDFAKE` in the rule's alphabet (e.g. `AKIATINTEDFAKE234567`). AWS's documented example key
-does not work here, because the default allowlist drops it. Never commit a real credential. Add a CI step that
+does not work here, because its rule allowlists it. Never commit a real credential. Add a CI step that
 fails if a fixture matches a known real-key allowlist file (`fixtures/.known-real` stays empty).
 
 ---
@@ -229,7 +229,7 @@ Add a unit test that asserts this for every record.
   ],
   "allowlist": {
     "fingerprints": [],
-    "regexes": ["(?i)example|dummy|changeme|xxxx"],
+    "regexes": ["(?i)^(?:example|dummy|changeme|x{4,})$"],
     "ruleIds": []
   }
 }
@@ -237,7 +237,10 @@ Add a unit test that asserts this for every record.
 
 Semantics:
 - Each finding gets the action of the **first matching** policy rule, else `defaultAction`.
-- Allowlisted findings are dropped before evaluation (still counted in metrics, not in UI).
+- Allowlisted findings are dropped before evaluation (still counted in metrics, not in UI; the
+  counter arrives with the daemon's `/v1/status` in Phase 3).
+- Allowlist regexes run on the secret value. Anchor them: an unanchored `xxxx` would drop any
+  private key that happens to contain those four letters.
 - Decision action = highest-precedence action among findings.
 - Invalid policy → daemon refuses to start with a clear error (no secrets in message).
 - `tinted policy validate <file>` checks schema and reports precise errors.
