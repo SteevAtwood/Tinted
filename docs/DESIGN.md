@@ -363,16 +363,20 @@ UI language: English for v1 (strings in `app/src/renderer/i18n/en.json`, ready f
 | error.timeout | core not responding |
 | action.retry | Retry |
 | action.clean | Clean clipboard |
+| action.cleanShort | Clean |
 | action.keep | Keep |
 | action.undo | Undo |
 | action.allow | Allow this |
 | action.pause | Pause |
 | action.resume | Resume |
-| row.cleaned | Cleaned · {placeholder} |
+| row.cleaned | Cleaned · (the placeholder follows, in `--tint-font-mono`) |
 | row.autoCleaned | Clipboard cleaned automatically |
 | row.warnOnly | Not changed |
 | toast.found | {ruleName} found |
+| toast.foundMany | {n} secrets found |
 | toast.hidden | {ruleName} hidden |
+| toast.hiddenMany | {n} secrets hidden |
+| error.clipboard | cannot read clipboard |
 | empty.feed | Nothing caught yet. Copy away. |
 | footer.today | Today: {hidden} hidden · {warnings} warnings |
 | reminder.paused | Protection paused for {duration} |

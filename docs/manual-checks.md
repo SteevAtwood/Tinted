@@ -16,7 +16,7 @@ Run the app with `cd app && mise exec -- npm run dev`, after building the daemon
 | 6 | Copy a key, then copy something else, then open the panel | No `Clean` on the old row, and the newer text stays untouched | not run |
 | 7 | Copy ordinary code | No toast and no new row | not run |
 | 8 | Pause, copy a key | Nothing happens. On resume, the toast appears | not run |
-| 9 | Turn on `Auto-clean clipboard` in the tray menu, copy a key, paste | The placeholder is pasted, without pressing anything | not run |
+| 9 | Turn on `Auto-clean clipboard` in the tray menu, copy the sample below, paste | The key is a placeholder without pressing anything. The password is still there, and the panel still offers to clean it | not run |
 | 10 | Copy something from a password manager | Note what happens. It is scanned like any other text | not run |
 
 Sample to copy, all fake:

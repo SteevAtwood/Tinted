@@ -294,7 +294,7 @@ Semantics:
 When mode is `OFF`, `/v1/check` returns `ALLOW` with empty findings and does **not** scan.
 
 `/v1/check` responds with `action`, `findings` (`ruleId`, `category`, `severity`, `start`, `end`,
-`fingerprint`, and the `action` the policy gives that one finding), `policyId`, `durationNanos`, and `redactedText` for `REDACT` only. The mode starts
+`fingerprint`, and the `action` the policy gives that one finding), `policyId`, `durationNanos`, `redactedText` for `REDACT` only, and `skipped: true` while paused, because nothing was scanned and that is not a clean result. The mode starts
 `ON` on every daemon start and lives in memory, so the app restores the user's choice after spawning.
 
 A check that finds nothing produces no event, so the audit log does not become a timeline of every
@@ -356,7 +356,12 @@ Respect `prefers-reduced-motion`. Group repeated identical findings (same finger
 - Clean re-reads the clipboard and goes ahead only if it still holds the checked text, so newer
   content is never overwritten. It calls `/v1/redact`, which replaces everything above `ALLOW`, then
   clears the clipboard before writing, so no HTML copy of the secret stays behind.
-- `N hidden` counts secrets actually cleaned. A secret still in the clipboard is not hidden.
+- `N hidden` counts secrets actually cleaned. A secret still in the clipboard is not hidden, and that
+  includes a warning auto-clean left behind, which keeps its **[Clean clipboard]** button.
+- Clipboard rows come from the check response. The event stream adds rows only for other sources, so
+  a gap in the stream cannot lose a finding, and nothing is counted twice.
+- If the clipboard cannot be read three times in a row, the pill shows `Not protected · cannot read
+  clipboard`, because `Protected` would not be true.
 - Text retention: between a check and a Clean, main holds a hash and metadata, and the text stays in
   the clipboard. After a Clean, main holds the original for 30 s for **Undo**, as one reference that
   is then dropped. JavaScript strings cannot be erased, so a copy may stay in the heap until it is
