@@ -1,0 +1,59 @@
+# Tinted
+
+A local screen protector for AI tools. Tinted watches what you copy, and when the clipboard holds an API key, token, password, or private key, it offers to replace each secret with a placeholder such as `[[TINT:AWS_ACCESS_KEY_ID:7f3a9c]]` before you paste it into Claude, ChatGPT, Cursor, or any other AI app.
+
+Everything runs on your machine. Tinted sends nothing anywhere: no servers, no accounts, no telemetry.
+
+> **Status: pre-alpha, Phase 0 (repository scaffold).** Nothing is detected or protected yet. The build, the empty core modules, and an inert pill window exist so later phases have somewhere to land. See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) for the roadmap.
+
+## How it will work
+
+- A macOS menu-bar app (Electron, TypeScript) shows a small glass pill at the top of the screen. Blue means protected, grey means paused, red means not protected.
+- A local Java 21 daemon detects secrets with rules based on the open gitleaks rule set and redacts them with deterministic placeholders. It listens on `127.0.0.1` only.
+- A global hotkey turns protection on and off.
+
+Design: [`docs/DESIGN.md`](docs/DESIGN.md), visual reference [`design/mockup.html`](design/mockup.html).
+
+## Limitations
+
+Tinted v1 only sees what you copy. It does not see files or command output an AI agent reads by itself (planned for v2 as a local proxy), text you type by hand, or secrets its rules do not recognize. It is a guardrail you can switch off, not enforcement. The full list is in [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) §11 and will move to `docs/threat-model.md`.
+
+## Repository layout
+
+```
+core/       Java 21 Maven build: core-engine, core-daemon, core-cli, core-bench
+app/        Electron app: src/main, src/preload, src/renderer
+rules/      detection rules (gitleaks import arrives in Phase 1)
+policies/   shipped policies
+fixtures/   fake, format-valid test inputs; never real credentials
+docs/       plan, design spec, and (later) architecture, threat model, benchmarks
+design/     visual mockup
+```
+
+## Development
+
+Tool versions are pinned in [`mise.toml`](mise.toml) (Java 21, Maven, Node). With [mise](https://mise.jdx.dev) installed, run once in the repository root:
+
+```bash
+mise install
+```
+
+The pinned versions apply only inside this folder.
+
+```bash
+# core
+cd core && mvn -B verify          # or ./mvnw -B verify without mise
+
+# app
+cd app && npm ci
+cd app && npm run lint && npm run typecheck && npm test
+cd app && npm run dev             # opens the pill window
+```
+
+The first `npm run dev` downloads the Electron binary (checksum-verified). Quit the dev app from its Dock icon or with Ctrl+C in the terminal.
+
+If `npm run dev` fails with `Cannot read properties of undefined (reading 'isPackaged')`, the environment has `ELECTRON_RUN_AS_NODE` set (VS Code extension hosts set it). Run `env -u ELECTRON_RUN_AS_NODE npm run dev`.
+
+## License
+
+[Apache License 2.0](LICENSE). Third-party notices: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

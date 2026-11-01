@@ -1,0 +1,22 @@
+# OS and editors
+.DS_Store
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+
+# Java / Maven
+target/
+
+# Node / Electron
+node_modules/
+app/out/
+app/dist/
+app/build/
+coverage/
+*.log
+
+# Local environment files. Never commit real credentials.
+.env
+.env.*
+!fixtures/**
