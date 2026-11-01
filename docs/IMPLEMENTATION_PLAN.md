@@ -262,13 +262,21 @@ Semantics:
   writes to, so a crashed app leaves no daemon behind.
 - Request body limit: `6 × maxInputBytes + 1 KiB` on `/v1/check`, because JSON can turn one byte into
   a six-byte escape. The decoded text must then fit `maxInputBytes`. Over either limit → `413`, which
-  means the client treats the text as `BLOCK`: it was not scanned and must not be pasted.
+  means the client treats the text as `BLOCK`: it was not scanned and must not be pasted. The server
+  stops reading at the limit, so a client still sending can see a connection reset instead of the
+  `413`. Clients check the size first and treat a reset during an oversized send the same way.
 - Timeout 200 ms for the scan in `/v1/check` → on timeout respond `503` (client treats as error
   state). The scan is interrupted. More concurrent scans than the bounded pool holds → `503` as well.
+  **Open:** text inside `maxInputBytes` can miss this deadline. On an 8-core Intel i9, a warm engine
+  takes 50 ms on 1 MiB of source but 790 ms on 1 MiB of dense keys, and a cold JVM answers `503` on
+  1 MiB of source too. Such text gets no verdict. Decide before Phase 5: scale the deadline with size,
+  or lower the default `maxInputBytes`.
 - Requests run on platform threads. Java 21 pins a virtual thread blocked inside `synchronized`, and
   the JDK server reads requests that way, so as many half-sent requests as there are cores would stop
-  the server before any token check (measured: 18 connections on 16 logical cores). A half-sent
-  request is closed after 5 s and the server holds at most 128 connections.
+  the server before any token check (measured: 18 connections on 16 logical cores). A silent or
+  half-sent connection is closed after 5 s, a request refused with `401` or `403` loses its
+  connection, and the server holds at most 128 connections. A local process can still keep filling
+  those 128, which denies service but protects nothing less: the app shows the error state.
 - Errors are `{ "error": { "code": "..." } }` with a fixed code: `bad_request`, `unauthorized`,
   `forbidden`, `not_found`, `method_not_allowed`, `payload_too_large`, `internal`, `timeout`, `busy`.
 
@@ -288,8 +296,9 @@ When mode is `OFF`, `/v1/check` returns `ALLOW` with empty findings and does **n
 `ON` on every daemon start and lives in memory, so the app restores the user's choice after spawning.
 
 A check that finds nothing produces no event, so the audit log does not become a timeline of every
-copy. The counters on `/v1/status` still count it. A subscriber that falls 256 events behind is
-dropped and reconnects. It then reads `/v1/status`, because missed events are not replayed.
+copy. The counters on `/v1/status` still count it. A quiet stream gets a `: ping` comment every 5 s,
+which is also how the daemon notices a subscriber that left, within two pings. A subscriber that falls 256 events
+behind is dropped and reconnects. It then reads `/v1/status`, because missed events are not replayed.
 
 `AuditEvent`: `{ id, timestamp, source, action, findings: [{ruleId, category, severity, fingerprint}], durationMicros }`.
 Also appended as JSON lines to `~/Library/Logs/Tinted/audit.jsonl` (rotate at 5 MB, keep 3). If the

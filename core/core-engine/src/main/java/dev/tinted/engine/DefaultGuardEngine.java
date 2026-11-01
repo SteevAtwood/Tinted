@@ -17,8 +17,9 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Stateless after construction and safe to call from many threads. Every loop whose length follows
- * the input checks for interruption, so a caller that gave up gets its CPU back.
+ * Stateless after construction and safe to call from many threads. Detection, fingerprinting,
+ * allowlisting, and merging check for interruption, so a caller that gave up gets its CPU back. A
+ * single regex match cannot be stopped, and neither can the short redaction step.
  */
 public final class DefaultGuardEngine implements GuardEngine {
   record Scored(Finding finding, Action action) {}
