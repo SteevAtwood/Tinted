@@ -24,4 +24,20 @@ public final class AppDirs {
         ? Path.of(xdg, "tinted")
         : Path.of(home, ".local", "share", "tinted");
   }
+
+  /** Where {@code audit.jsonl} lives. */
+  public static Path logDir() {
+    String home = System.getProperty("user.home");
+    String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+    if (os.contains("mac")) {
+      return Path.of(home, "Library", "Logs", "Tinted");
+    }
+    if (os.contains("win")) {
+      return dataDir().resolve("Logs");
+    }
+    String xdg = System.getenv("XDG_STATE_HOME");
+    return xdg != null && Path.of(xdg).isAbsolute()
+        ? Path.of(xdg, "tinted")
+        : Path.of(home, ".local", "state", "tinted");
+  }
 }
