@@ -5,6 +5,7 @@ import dev.tinted.engine.audit.AuditSink;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.channels.SeekableByteChannel;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -71,6 +72,23 @@ final class AuditLog implements AuditSink, AutoCloseable {
             PrivateFiles.fileAttributes(file.getParent()));
     PrivateFiles.restrict(file);
     size = channel.size();
+    if (endsMidLine()) {
+      // A full disk can cut a line short. The next event still gets a line of its own.
+      channel.write(ByteBuffer.wrap(new byte[] {'\n'}));
+      size++;
+    }
+  }
+
+  private boolean endsMidLine() throws IOException {
+    if (size == 0) {
+      return false;
+    }
+    try (SeekableByteChannel in =
+        Files.newByteChannel(file, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+      ByteBuffer last = ByteBuffer.allocate(1);
+      in.position(size - 1).read(last);
+      return last.get(0) != '\n';
+    }
   }
 
   private void rotate() throws IOException {

@@ -135,6 +135,19 @@ class AuditLogTest {
   }
 
   @Test
+  void aLineCutShortByAFullDiskDoesNotSwallowTheNextEvent() throws Exception {
+    Files.writeString(log(), "{\"id\":1,\"cut\":");
+
+    try (AuditLog audit = new AuditLog(log(), 1024 * 1024)) {
+      audit.append(event(2));
+    }
+
+    List<String> lines = Files.readAllLines(log());
+    assertThat(lines).hasSize(2);
+    assertThat(Json.MAPPER.readTree(lines.get(1)).get("id").asLong()).isEqualTo(2);
+  }
+
+  @Test
   void anEventAfterCloseIsIgnored() throws Exception {
     AuditLog audit = new AuditLog(log(), 1024);
     audit.append(event(1));
