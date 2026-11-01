@@ -4,7 +4,7 @@ A local screen protector for AI tools. Tinted watches what you copy, and when th
 
 Everything runs on your machine. Tinted sends nothing anywhere: no servers, no accounts, no telemetry.
 
-> **Status: pre-alpha, Phase 4 (app shell).** The menu-bar app runs the local daemon, shows its state in a pill, the tray, and an edge glow, and toggles with a hotkey. **It does not watch your clipboard yet**, so "Protected" does not protect anything until Phase 5. See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) for the roadmap.
+> **Status: pre-alpha, Phase 5 (clipboard sensor).** The menu-bar app watches what you copy. When the clipboard holds a secret, the pill shows it and offers to replace it with a placeholder. It still has no installer: run it from source, as described below. See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) for the roadmap.
 
 ## How it will work
 
@@ -16,7 +16,9 @@ Design: [`docs/DESIGN.md`](docs/DESIGN.md), visual reference [`design/mockup.htm
 
 ## Limitations
 
-Tinted v1 only sees what you copy. It does not see files or command output an AI agent reads by itself (planned for v2 as a local proxy), text you type by hand, or secrets its rules do not recognize. It is a guardrail you can switch off, not enforcement. The full list is in [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) §11 and will move to `docs/threat-model.md`.
+Tinted v1 only sees what you copy. It does not see files or command output an AI agent reads by itself (planned for v2 as a local proxy), text you type by hand, or secrets its rules do not recognize. It is a guardrail you can switch off, not enforcement.
+
+By default it offers to clean and does not do it unasked, so a secret stays in the clipboard until you press Clean, or turn on auto-clean in the menu-bar icon's menu. Other apps and clipboard managers can read it before that. Text over 1 MiB is not checked at all. After a Clean, the original stays in Tinted's memory for 30 s for Undo. The full list is in [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) §11 and will move to `docs/threat-model.md`.
 
 ## Repository layout
 

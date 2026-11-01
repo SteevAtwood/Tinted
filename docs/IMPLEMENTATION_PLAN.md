@@ -344,18 +344,29 @@ Respect `prefers-reduced-motion`. Group repeated identical findings (same finger
 - Optional reminder: if OFF for > 20 min, pulse grey pill once (setting, default on).
 
 ### Clipboard sensor
-- Poll `clipboard.readText()` every 500 ms while mode is ON. Compare SHA-256 of the text with
-  the last seen hash; only changed text is sent to `/v1/check`.
+- Poll `clipboard.readText()` every 500 ms while mode is ON. Compare a keyed HMAC-SHA256 of the text
+  with the last seen hash; only changed text is sent to `/v1/check`. The key is random per run and
+  never stored, so a hash in memory cannot be brute-forced back into a short password.
 - Skip if text is empty, larger than `maxInputBytes` (from `/v1/status`), or equal to the text
   Tinted itself just wrote (track hash of own writes).
 - On `REDACT`: show feed row `"AWS access key ×1 · clipboard"` with buttons
   **[Clean clipboard]** **[Keep]** **[Allow this one]** (adds fingerprint to allowlist via
-  future endpoint — Phase 6). Setting `autoClean: true` cleans without asking.
-- On `WARN`: feed row only, no buttons except **[Clean]**.
-- Do not keep raw clipboard text in memory after the check completes; never send it to the
-  renderer. Renderer only receives metadata.
-- Note in README: macOS may show a system prompt for programmatic clipboard access on newer
-  versions — verify on the target macOS and document the behaviour.
+  future endpoint — Phase 6). Setting `autoClean: true`, off by default, cleans without asking.
+- On `WARN`: feed row with **[Clean clipboard]** and **[Keep]**. `autoClean` leaves these alone.
+- Clean re-reads the clipboard and goes ahead only if it still holds the checked text, so newer
+  content is never overwritten. It calls `/v1/redact`, which replaces everything above `ALLOW`, then
+  clears the clipboard before writing, so no HTML copy of the secret stays behind.
+- `N hidden` counts secrets actually cleaned. A secret still in the clipboard is not hidden.
+- Text retention: between a check and a Clean, main holds a hash and metadata, and the text stays in
+  the clipboard. After a Clean, main holds the original for 30 s for **Undo**, as one reference that
+  is then dropped. JavaScript strings cannot be erased, so a copy may stay in the heap until it is
+  collected. The renderer only ever receives metadata.
+- Undo restores plain text only, so the rich copy of the original does not come back.
+- macOS may show a system prompt for programmatic clipboard access on newer versions. Measured on
+  macOS 26.6.2: 40 reads over 20 s from a background Electron process all returned at once, at most
+  3 ms each, so nothing blocks. A person still has to confirm that no banner appears
+  (`docs/manual-checks.md`).
+- Password managers' concealed clipboard items are scanned like any other text in v1.
 
 ### Core process lifecycle
 - In dev: run `core-daemon` jar with system Java 21. In packaged app: bundled `jlink` runtime
@@ -516,7 +527,11 @@ Does **not** protect against:
 - Local history in AI apps retains whatever was actually pasted.
 
 Assets to protect inside Tinted itself: salt, daemon token, audit log (metadata only),
-policy files (may contain sensitive allowlist regexes).
+policy files (may contain sensitive allowlist regexes), and the original text during the 30 s Undo
+window, in main-process memory only.
+
+Text over `maxInputBytes` is not checked at all. A check that fails three times is given up on, and
+the pill shows the error state while it happens.
 
 ---
 
