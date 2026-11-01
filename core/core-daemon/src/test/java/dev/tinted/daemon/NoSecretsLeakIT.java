@@ -3,6 +3,7 @@ package dev.tinted.daemon;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.io.IOException;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -40,11 +41,17 @@ class NoSecretsLeakIT {
     String canary = canary();
     List<String> secrets = new ArrayList<>();
     String token;
-    try (TestDaemon daemon = TestDaemon.real(dir)) {
+    try (TestDaemon daemon = TestDaemon.real(dir);
+        TestSubscriber events = new TestSubscriber(daemon)) {
       token = daemon.token;
       assertThat(detected(daemon, canary)).as("the rules detect the canary").isEqualTo(1);
       secrets.addAll(fixtureSecrets(daemon));
       driveRiskyPaths(daemon, canary);
+
+      // Everything the stream sent about those checks is captured once the last event arrives.
+      long lastEvent = lastAuditId(daemon);
+      assertThat(lastEvent).as("fixtures produced events").isGreaterThan(20);
+      events.awaitEvent(lastEvent);
     }
     assertThat(secrets).as("fixtures produced secrets to search for").hasSizeGreaterThan(20);
 
@@ -59,6 +66,11 @@ class NoSecretsLeakIT {
     assertThat(captured.contains(token)).as("captured output holds the token").isFalse();
     List<String> leaked = secrets.stream().filter(captured::contains).toList();
     assertThat(leaked.size()).as("fixture secrets found in captured output").isZero();
+  }
+
+  private static long lastAuditId(TestDaemon daemon) throws Exception {
+    List<String> lines = Files.readAllLines(daemon.logDir.resolve("audit.jsonl"));
+    return TestDaemon.JSON.readTree(lines.get(lines.size() - 1)).get("id").asLong();
   }
 
   private static int detected(TestDaemon daemon, String text) throws Exception {
@@ -90,7 +102,11 @@ class NoSecretsLeakIT {
     daemon.post("/v1/check", "{\"text\":\"" + canary + "\",\"text\":\"" + canary + "\"}");
     daemon.post("/v1/mode", "{\"mode\":\"" + canary + "\"}");
     daemon.post("/v1/mode", " ".repeat(2000) + canary);
-    daemon.post("/v1/check", "x".repeat(8 * 1024 * 1024) + canary);
+    try {
+      daemon.post("/v1/check", "x".repeat(8 * 1024 * 1024) + canary);
+    } catch (IOException e) {
+      // The server stops reading after its 413, so the client can lose the response to a reset.
+    }
     daemon.check(canary + "x".repeat(1024 * 1024));
     daemon.get("/v1/" + canary);
     daemon.get("/v1/health?value=" + canary);
