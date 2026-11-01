@@ -26,15 +26,26 @@ final class EventBus implements AuditSink, AutoCloseable {
   private static final byte[] CONNECTED = ": connected\n\n".getBytes(StandardCharsets.UTF_8);
   private static final byte[] PING = ": ping\n\n".getBytes(StandardCharsets.UTF_8);
 
-  private final class Subscriber {
+  private static final class Subscriber {
     final BlockingQueue<AuditEvent> queue = new ArrayBlockingQueue<>(QUEUED_EVENTS);
-    final Thread writer = Thread.currentThread();
-    volatile boolean dropped;
+    private Thread writer = Thread.currentThread();
+    private boolean dropped;
 
     /** A write blocked on a full socket only ends when the interrupt closes the channel. */
-    void drop() {
+    synchronized void drop() {
       dropped = true;
-      writer.interrupt();
+      if (writer != null) {
+        writer.interrupt();
+      }
+    }
+
+    synchronized boolean dropped() {
+      return dropped;
+    }
+
+    /** The pool reuses this thread, so a late drop must not interrupt its next request. */
+    synchronized void writerDone() {
+      writer = null;
     }
   }
 
@@ -67,7 +78,7 @@ final class EventBus implements AuditSink, AutoCloseable {
       exchange.sendResponseHeaders(200, 0);
       OutputStream out = exchange.getResponseBody();
       write(out, CONNECTED);
-      while (!subscriber.dropped) {
+      while (!subscriber.dropped()) {
         AuditEvent event = subscriber.queue.poll(pingInterval.toMillis(), TimeUnit.MILLISECONDS);
         write(out, event == null ? PING : frame(event));
       }
@@ -75,6 +86,7 @@ final class EventBus implements AuditSink, AutoCloseable {
       // Dropped while idle. The pool clears the flag when this thread finishes the exchange.
       Thread.currentThread().interrupt();
     } finally {
+      subscriber.writerDone();
       subscribers.remove(subscriber);
     }
   }

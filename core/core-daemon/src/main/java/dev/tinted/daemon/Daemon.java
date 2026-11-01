@@ -30,7 +30,7 @@ public final class Daemon {
   public static final Duration CHECK_TIMEOUT = Duration.ofMillis(200);
 
   private static final System.Logger LOG = System.getLogger(Daemon.class.getName());
-  private static final Duration PING_INTERVAL = Duration.ofSeconds(15);
+  private static final Duration PING_INTERVAL = Duration.ofSeconds(5);
   private static final String LOCK_NAME = "daemon.lock";
   private static final String AUDIT_NAME = "audit.jsonl";
 
