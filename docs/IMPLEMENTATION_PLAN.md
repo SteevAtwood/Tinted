@@ -337,7 +337,8 @@ Respect `prefers-reduced-motion`. Group repeated identical findings (same finger
 60 s) into one feed row with a counter.
 
 ### Hotkey
-- Default `CommandOrControl+Shift+E` (configurable in `settings.json`; final choice TBD).
+- Default `CommandOrControl+Shift+E` (configurable in `settings.json`; final choice TBD). A new
+  hotkey applies after a restart. If it cannot be registered, the tray menu says so.
 - Toggles ON ↔ OFF via `POST /v1/mode`. If the core is down, hotkey shows ERROR state, not OFF.
 - Optional reminder: if OFF for > 20 min, pulse grey pill once (setting, default on).
 
@@ -449,6 +450,7 @@ The checks a person has to run are in `docs/manual-checks.md`.
 ### Phase 5 — Clipboard sensor
 Tasks
 - Polling sensor (§8), own-write tracking, REDACT / WARN flows, `autoClean` setting.
+- Toast row (DESIGN.md §7), since its text and its Undo describe a clean that only exists from here.
 
 AC
 - Copy a fixture with an AWS key → feed row appears < 1 s → **[Clean clipboard]** → pasted text
