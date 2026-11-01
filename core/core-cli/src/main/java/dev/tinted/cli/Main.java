@@ -31,7 +31,10 @@ public final class Main {
       usage: tinted scan < file
         Prints each finding's rule, severity, line:col, length, and fingerprint, never the value.
         line:col are 1-based and count UTF-16 code units.
-        Exit code: 0 no findings, 1 findings, 2 error.\
+        Exit code: 0 no findings, 1 findings, 2 error.
+      usage: tinted rules import [rules-dir]
+        Regenerates tinted-rules.json and import-report.txt from gitleaks.toml, tinted-curated.json,
+        and tinted-rule-meta.json. rules-dir defaults to ./rules.\
       """;
 
   private Main() {}
@@ -41,6 +44,12 @@ public final class Main {
   }
 
   static int run(String[] args, InputStream in, PrintStream out, PrintStream err, Path saltFile) {
+    if (args.length >= 2
+        && args.length <= 3
+        && args[0].equals("rules")
+        && args[1].equals("import")) {
+      return importRules(args.length == 3 ? args[2] : "rules", out, err);
+    }
     if (args.length != 1 || !args[0].equals("scan")) {
       err.println(USAGE);
       return EXIT_ERROR;
@@ -71,6 +80,17 @@ public final class Main {
       // Exit 1 means findings, so nothing unexpected may fall through to the JVM default. The
       // class name is enough: these messages were not written with scanned text in mind.
       err.println("scan failed: " + e.getClass().getSimpleName());
+      return EXIT_ERROR;
+    }
+  }
+
+  private static int importRules(String dir, PrintStream out, PrintStream err) {
+    try {
+      RulesImport.Summary summary = RulesImport.run(Path.of(dir));
+      out.println(summary);
+      return EXIT_CLEAN;
+    } catch (RulesImport.ImportException e) {
+      err.println(e.getMessage());
       return EXIT_ERROR;
     }
   }

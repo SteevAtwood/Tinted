@@ -1,0 +1,120 @@
+{
+  "upstream": {
+    "repository": "https://github.com/gitleaks/gitleaks",
+    "commit": "83d9cd684c87d95d656c1458ef04895a7f1cbd8e",
+    "date": "2026-03-12"
+  },
+  "defaults": {
+    "category": "api-token",
+    "severity": "HIGH"
+  },
+  "exclude": {
+    "aws-access-token": "same format as the curated aws-access-key-id",
+    "hashicorp-tf-password": "without its .tf path condition it fires on every password assignment",
+    "kubernetes-secret-yaml": "without its path condition it fires on ConfigMaps and prose and reports the key name as the secret",
+    "slack-app-token": "same format as the curated slack-token",
+    "slack-bot-token": "same format as the curated slack-token",
+    "slack-legacy-bot-token": "same format as the curated slack-token",
+    "slack-legacy-token": "same format as the curated slack-token",
+    "slack-legacy-workspace-token": "same format as the curated slack-token",
+    "slack-user-token": "same format as the curated slack-token",
+    "sourcegraph-access-token": "fires on every 40-hex hash when the word sourcegraph is nearby"
+  },
+  "inherit": {
+    "aws-access-key-id": "aws-access-token"
+  },
+  "rules": {
+    "adobe-client-id": {
+      "severity": "MEDIUM"
+    },
+    "airtable-personnal-access-token": {
+      "keywords": [
+        "pat"
+      ]
+    },
+    "anthropic-admin-api-key": {
+      "category": "ai-api-key",
+      "severity": "CRITICAL",
+      "name": "Anthropic admin key"
+    },
+    "asana-client-id": {
+      "severity": "MEDIUM"
+    },
+    "bitbucket-client-id": {
+      "severity": "MEDIUM"
+    },
+    "discord-client-id": {
+      "severity": "MEDIUM"
+    },
+    "facebook-access-token": {
+      "keywords": [
+        "|",
+        "%"
+      ]
+    },
+    "gcp-api-key": {
+      "category": "cloud-credential",
+      "severity": "CRITICAL",
+      "name": "Google API key"
+    },
+    "github-app-token": {
+      "category": "code-host-token",
+      "severity": "CRITICAL",
+      "name": "GitHub app token"
+    },
+    "github-oauth": {
+      "category": "code-host-token",
+      "severity": "CRITICAL",
+      "name": "GitHub OAuth token"
+    },
+    "github-refresh-token": {
+      "category": "code-host-token",
+      "severity": "CRITICAL",
+      "name": "GitHub refresh token"
+    },
+    "gitlab-pat": {
+      "category": "code-host-token",
+      "severity": "CRITICAL",
+      "name": "GitLab token"
+    },
+    "linkedin-client-id": {
+      "severity": "MEDIUM"
+    },
+    "looker-client-id": {
+      "severity": "MEDIUM"
+    },
+    "messagebird-client-id": {
+      "severity": "MEDIUM"
+    },
+    "new-relic-user-api-id": {
+      "severity": "MEDIUM"
+    },
+    "npm-access-token": {
+      "category": "package-registry-token",
+      "severity": "CRITICAL",
+      "name": "npm token"
+    },
+    "plaid-client-id": {
+      "severity": "MEDIUM"
+    },
+    "pypi-upload-token": {
+      "category": "package-registry-token",
+      "severity": "CRITICAL",
+      "name": "PyPI token"
+    },
+    "sendbird-access-id": {
+      "severity": "MEDIUM"
+    },
+    "slack-webhook-url": {
+      "category": "chat-token",
+      "severity": "HIGH",
+      "name": "Slack webhook URL"
+    },
+    "sumologic-access-id": {
+      "severity": "MEDIUM"
+    }
+  },
+  "globalRegexOverrides": {
+    "(?i)^true|false|null$": "(?i)^(?:true|false|null)$"
+  }
+}

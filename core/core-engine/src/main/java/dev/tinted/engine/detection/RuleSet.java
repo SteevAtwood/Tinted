@@ -31,15 +31,19 @@ public final class RuleSet {
           .disable(StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION)
           .build();
 
-  private record RuleFile(int version, List<Rule> rules) {}
+  private record RuleFile(int version, List<Allowlist> globalAllowlists, List<Rule> rules) {}
 
-  record CompiledRule(Rule rule, Pattern pattern) {}
+  record CompiledAllowlist(String target, List<Pattern> patterns, List<String> stopwords) {}
+
+  record CompiledRule(Rule rule, Pattern pattern, List<CompiledAllowlist> allowlists) {}
 
   private final List<CompiledRule> compiled;
+  private final List<CompiledAllowlist> globalAllowlist;
   private final Map<String, Rule> byId;
 
-  private RuleSet(List<CompiledRule> compiled) {
+  private RuleSet(List<CompiledRule> compiled, List<CompiledAllowlist> globalAllowlist) {
     this.compiled = List.copyOf(compiled);
+    this.globalAllowlist = List.copyOf(globalAllowlist);
     this.byId =
         compiled.stream()
             .map(CompiledRule::rule)
@@ -85,7 +89,8 @@ public final class RuleSet {
                   }
                   return compiled;
                 })
-            .toList());
+            .toList(),
+        compileAllowlists("global", file.globalAllowlists()));
   }
 
   private static CompiledRule compile(Rule rule) {
@@ -116,11 +121,47 @@ public final class RuleSet {
     if (rule.secretGroup() < 0 || rule.secretGroup() > pattern.groupCount()) {
       throw new RuleSetException("rule " + id + " names a capture group that does not exist");
     }
-    return new CompiledRule(rule, pattern);
+    return new CompiledRule(rule, pattern, compileAllowlists(id, rule.allowlists()));
+  }
+
+  private static List<CompiledAllowlist> compileAllowlists(String owner, List<Allowlist> lists) {
+    if (lists == null) {
+      return List.of();
+    }
+    return lists.stream()
+        .map(
+            list -> {
+              if (!Set.of(Allowlist.SECRET, Allowlist.MATCH, Allowlist.LINE)
+                  .contains(list.target())) {
+                throw new RuleSetException("allowlist of " + owner + " has an unknown target");
+              }
+              if (list.stopwords().stream().anyMatch(w -> !w.equals(w.toLowerCase(Locale.ROOT)))) {
+                throw new RuleSetException("allowlist of " + owner + " needs lowercase stopwords");
+              }
+              return new CompiledAllowlist(
+                  list.target(),
+                  list.regexes().stream()
+                      .map(regex -> compileAllowlistRegex(owner, regex))
+                      .toList(),
+                  list.stopwords());
+            })
+        .toList();
+  }
+
+  private static Pattern compileAllowlistRegex(String owner, String regex) {
+    try {
+      return Pattern.compile(regex);
+    } catch (PatternSyntaxException e) {
+      throw new RuleSetException("allowlist of " + owner + " has a regex RE2/J cannot compile");
+    }
   }
 
   List<CompiledRule> compiled() {
     return compiled;
+  }
+
+  List<CompiledAllowlist> globalAllowlist() {
+    return globalAllowlist;
   }
 
   public List<Rule> rules() {
