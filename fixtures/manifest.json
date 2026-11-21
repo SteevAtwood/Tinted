@@ -805,15 +805,9 @@
       "file": "adversarial/aws-access-key-id-url-encoded.txt",
       "rule": "aws-access-key-id",
       "label": "ADV",
-      "status": "caught",
-      "note": "the rule allows a percent-escape before the key, and this key is unchanged by encoding",
-      "expect": [
-        {
-          "ruleId": "aws-access-key-id",
-          "line": 1,
-          "length": 20
-        }
-      ]
+      "status": "missed",
+      "note": "the first letter is percent-escaped; the rule accepts a percent-escape as a boundary before the key, it does not decode one inside it",
+      "expect": []
     },
     {
       "file": "adversarial/aws-access-key-id-json-escaped.json",
@@ -892,6 +886,20 @@
         {
           "ruleId": "generic-api-key",
           "line": 1
+        }
+      ]
+    },
+    {
+      "file": "adversarial/aws-access-key-id-in-url.txt",
+      "rule": "aws-access-key-id",
+      "label": "ADV",
+      "status": "caught",
+      "note": "a plain key in a URL query string; ? and = are boundaries for the rule",
+      "expect": [
+        {
+          "ruleId": "aws-access-key-id",
+          "line": 1,
+          "length": 20
         }
       ]
     }

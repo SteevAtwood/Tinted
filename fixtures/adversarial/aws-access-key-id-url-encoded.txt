@@ -1,1 +1,1 @@
-https://example.invalid/?key=AKIATINTEDFAKE234567
+https://example.invalid/?key=%41KIATINTEDFAKE234567
