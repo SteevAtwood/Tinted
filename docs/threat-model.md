@@ -38,7 +38,8 @@ The engine scans text as written. `fixtures/adversarial/` holds one example of e
 | Shape | Example | Status | Why |
 | --- | --- | --- | --- |
 | Inside a fenced code block | a token under three backticks in Markdown | caught | A fence changes nothing for the rule. |
-| URL-encoded | `?key=AKIA...` with the key percent-escaped | caught | The AWS key rule allows a percent-escape before the key, and the key's own characters need no escaping. |
+| Inside a URL query string | `?key=AKIA...&region=...` | caught | `?` and `=` are boundaries for the rule. |
+| URL-encoded | `?key=%41KIA...` | missed | The rule accepts a percent-escape as a boundary before the key. It does not decode one inside it. |
 | Base64 | `echo QVdT... \| base64 -d` | missed | Nothing decodes before scanning. |
 | Split across string literals | `"AKIA" + "TINTED..."` | missed | A regex sees two short strings. |
 | Line continuation | a backslash-newline inside the key | missed | No line joining before scanning. |

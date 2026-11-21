@@ -20,7 +20,7 @@ Tinted v1 only sees what you copy. It does not see files or command output an AI
 
 By default it offers to clean and does not do it unasked, so a secret stays in the clipboard until you press Clean, or turn on auto-clean in the menu-bar icon's menu. Other apps and clipboard managers can read it before that. Text over 1 MiB is not checked at all. After a Clean, the original stays in Tinted's memory for 30 s for Undo.
 
-The rules match secrets as written. A key inside base64, split across two strings, or spelled with look-alike letters gets through: 2 of the 13 shapes in `fixtures/adversarial/` are caught. The full list, and everything else Tinted does not protect against, is in [`docs/threat-model.md`](docs/threat-model.md). How fast it is, and how well the rules do on the fixture corpus, is in [`docs/benchmarks.md`](docs/benchmarks.md). The full list is in [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) §11 and will move to `docs/threat-model.md`.
+The rules match secrets as written. A key inside base64, split across two strings, or spelled with look-alike letters gets through: 2 of the 14 shapes in `fixtures/adversarial/` are caught. The full list, and everything else Tinted does not protect against, is in [`docs/threat-model.md`](docs/threat-model.md). How fast it is, and how well the rules do on the fixture corpus, is in [`docs/benchmarks.md`](docs/benchmarks.md).
 
 ## Repository layout
 

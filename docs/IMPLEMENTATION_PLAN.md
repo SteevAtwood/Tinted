@@ -271,8 +271,9 @@ Semantics:
   to be longer than this deadline. Measured on an 8-core Intel i9 with a cold JVM: 1 MiB of source
   takes 350 ms. 1 MiB of nothing but keys (41,000 of them) sits on the deadline and can still get
   `503` until the JVM warms up. Measured again warm under JMH (`docs/benchmarks.md`): the cost
-  follows which keywords occur, not how many secrets, and that 350 ms text had none. 1 MiB of code
-  that mentions `key` once takes about 1.24 s, on the deadline. **Open:** raise the slope to 2 ms
+  follows which keywords occur, not how many secrets, and that 350 ms text hit none. 1 MiB of code
+  with one `AWS_ACCESS_KEY_ID=` line, which switches on three rules, takes about 1.24 s, on the
+  deadline, and ordinary words such as `password` or `token` land in the same range. **Open:** raise the slope to 2 ms
   per 1024 chars, or accept `503` on texts near the limit.
 - Requests run on platform threads. Java 21 pins a virtual thread blocked inside `synchronized`, and
   the JDK server reads requests that way, so as many half-sent requests as there are cores would stop

@@ -35,7 +35,7 @@ Sample time, 2 forks, 5 warm-up and 10 measured iterations of 1 s each. The inpu
 
 ### What the table says
 
-**The cost follows the words in the text, not the number of secrets.** One key in 10 KB costs seven times as much as none, and a key on every tenth line only half as much again. The reason is the keyword prefilter: a rule's regex runs only when one of its keywords occurs in the text. The `none` text has none of the words `key`, `secret`, `token`, or `password`, so most rules never run. The line `AWS_ACCESS_KEY_ID=...` brings `key` and `secret`, which switch on dozens of generic rules over the whole input. Real code and config have those words everywhere, so `sparse` is the honest typical case and `none` is the floor.
+**The cost follows the words in the text, not the number of secrets.** One key in 10 KB costs seven times as much as none, and a key on every tenth line only half as much again. The reason is the keyword prefilter: a rule's regex runs only when one of its keywords occurs in the text. The `none` text hits no keyword of any rule, so no regex runs at all: it is the floor. The line `AWS_ACCESS_KEY_ID=...` brings the keywords `aws`, `akia`, and `access_key`, which switch on three rules, `aws-access-key-id`, `aws-secret-access-key`, and `generic-api-key`, over the whole input. Three patterns with case-insensitive, lazy prefixes cost about 7 ms per 10 KB between them. Ordinary code and config hit keywords all the time: a rough check, not JMH, with the words `password`, `token`, `secret`, and `api_key` on every fiftieth line of 1 MB took 829 ms against 936 ms for `sparse` and 121 ms for `none`, since those words switch on three other rules. So `sparse` is the honest typical case.
 
 **The plan's target**, P95 under 10 ms for 10 KB, on an M-series Mac: on this Intel machine it is met for `none` (1.25 ms) and for `sparse` (9.78 ms, by a fifth of a millisecond), and missed for `dense` (12.98 ms, by three). An M-series Mac would likely do better and has not been measured.
 
@@ -70,19 +70,19 @@ java -jar core/core-cli/target/core-cli.jar eval fixtures/manifest.json
 
 A finding counts as a true positive when its rule and line match an expectation in `fixtures/manifest.json`, and its length when given. Any other finding is a false positive, any unmatched expectation a false negative. Adversarial files are scored by their recorded status alone.
 
-**Read this table for what it is.** The fixtures are hand-written: 41 true-positive files, 33 false-positive files, 13 adversarial. They cover 16 of the 218 rules. A 1.00 means the rule does what its own fixtures ask, which guards against regression. It says nothing about precision on real clipboards, where the misses are the shapes in the adversarial list and the secrets no rule knows. The other 202 rules are not evaluated.
+**Read this table for what it is.** The fixtures are hand-written: 41 true-positive files, 33 false-positive files, 14 adversarial. They cover 16 of the 218 rules. A 1.00 means the rule does what its own fixtures ask, which guards against regression. It says nothing about precision on real clipboards, where the misses are the shapes in the adversarial list and the secrets no rule knows. The other 202 rules are not evaluated.
 
 | Rule | Precision | Recall | TP | FP | FN | Fixture files |
 | --- | --- | --- | --- | --- | --- | --- |
 | anthropic-api-key | 1.00 | 1.00 | 2 | 0 | 0 | 2 TP, 2 FP |
-| authorization-header | 1.00 | 1.00 | 5 | 0 | 0 | 3 TP, 3 FP |
+| authorization-header | 1.00 | 1.00 | 5 | 0 | 0 | 5 TP, 3 FP |
 | aws-access-key-id | 1.00 | 1.00 | 2 | 0 | 0 | 2 TP, 2 FP |
 | aws-secret-access-key | 1.00 | 1.00 | 4 | 0 | 0 | 4 TP, 2 FP |
 | connection-string-password | 1.00 | 1.00 | 4 | 0 | 0 | 4 TP, 2 FP |
-| curl-auth-header | 1.00 | 1.00 | 2 | 0 | 0 | 0 TP, 0 FP |
-| generic-api-key | 1.00 | 1.00 | 11 | 0 | 0 | 6 TP, 4 FP |
-| generic-env-secret | 1.00 | 1.00 | 6 | 0 | 0 | 2 TP, 2 FP |
-| generic-password-literal | 1.00 | 1.00 | 3 | 0 | 0 | 2 TP, 2 FP |
+| curl-auth-header | 1.00 | 1.00 | 2 | 0 | 0 | 2 TP, 0 FP |
+| generic-api-key | 1.00 | 1.00 | 11 | 0 | 0 | 11 TP, 4 FP |
+| generic-env-secret | 1.00 | 1.00 | 6 | 0 | 0 | 6 TP, 2 FP |
+| generic-password-literal | 1.00 | 1.00 | 3 | 0 | 0 | 3 TP, 2 FP |
 | github-fine-grained-pat | 1.00 | 1.00 | 2 | 0 | 0 | 2 TP, 2 FP |
 | github-pat | 1.00 | 1.00 | 3 | 0 | 0 | 3 TP, 2 FP |
 | jwt | 1.00 | 1.00 | 2 | 0 | 0 | 2 TP, 2 FP |
@@ -92,8 +92,8 @@ A finding counts as a true positive when its rule and line match an expectation 
 | stripe-access-token | 1.00 | 1.00 | 2 | 0 | 0 | 2 TP, 2 FP |
 
 0 of 33 false-positive files produced findings, 0 findings in all.
-adversarial: 2 caught, 11 missed.
+adversarial: 2 caught, 12 missed.
 
-Rules used: `rules/tinted-rules.json` generated from gitleaks v8.30.1 at `83d9cd684c87d95d656c1458ef04895a7f1cbd8e` plus the 15 curated rules. Policy: `policies/default.json`.
+Rules used: `rules/tinted-rules.json` generated from gitleaks v8.30.1 at `83d9cd684c87d95d656c1458ef04895a7f1cbd8e` plus the 15 curated rules. No policy and no allowlist: `eval` runs the detection pipeline alone, so it scores the rules and not what a policy does with them.
 
 The adversarial shapes, with why each is caught or missed, are in [`threat-model.md`](threat-model.md).
