@@ -111,6 +111,8 @@ class EvalTest {
     assertThat(lines.get(aws)).contains("| 0.50 |", "| 0.50 |", "2 TP, 1 FP");
     assertThat(lines.get(github)).contains("| n/a |");
     assertThat(stdout()).contains("5 cases", "1 of 2 false-positive files produced findings");
+    assertThat(stdout())
+        .doesNotContain("| aws-access-key-id | 0.50 | 0.50 | 1 | 1 | 1 | 2 TP, 1 FP |\n| aws");
     assertThat(stdout()).contains("adversarial: 0 caught, 1 missed");
   }
 

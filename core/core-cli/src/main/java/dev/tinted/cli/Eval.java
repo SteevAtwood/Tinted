@@ -23,7 +23,9 @@ import java.util.TreeMap;
 /**
  * {@code tinted eval}: detection quality over the fixture corpus. A finding is a true positive when
  * its rule and line match an expectation, and its length when the expectation gives one. Every
- * other finding is a false positive, every unmatched expectation a false negative.
+ * other finding is a false positive, every unmatched expectation a false negative. Adversarial
+ * files are scored by their recorded status alone, because a side effect such as a generic rule
+ * warning about an obfuscated assignment is neither a hit nor a false alarm.
  */
 final class Eval {
   private static final JsonMapper MAPPER =
@@ -35,7 +37,8 @@ final class Eval {
 
   record Expected(String ruleId, int line, Integer length) {}
 
-  record Case(String file, String rule, String label, List<Expected> expect, String status) {}
+  record Case(
+      String file, String rule, String label, List<Expected> expect, String status, String note) {}
 
   record Manifest(int version, List<Case> cases) {}
 
@@ -86,6 +89,20 @@ final class Eval {
     for (Case c : manifest.cases()) {
       String text = Files.readString(root.resolve(c.file()), StandardCharsets.UTF_8);
       List<Finding> findings = pipeline.scan(text);
+      if (c.label().equals("ADV")) {
+        boolean caughtNow =
+            findings.stream().anyMatch(f -> f.ruleId().equals(c.rule()) && f.length() >= 20);
+        String actual = caughtNow ? "caught" : "missed";
+        if (!actual.equals(c.status())) {
+          wrongStatus.add(c.file() + " is " + actual + ", manifest says " + c.status());
+        }
+        if (caughtNow) {
+          caught++;
+        } else {
+          missed++;
+        }
+        continue;
+      }
       casesPerRule.merge(c.rule(), 1, Integer::sum);
       List<Expected> unmatched = new ArrayList<>(c.expect());
       for (Finding finding : findings) {
@@ -106,18 +123,6 @@ final class Eval {
         if (!findings.isEmpty()) {
           noisyFpFiles++;
           fpFindings += findings.size();
-        }
-      }
-      if (c.label().equals("ADV")) {
-        boolean caughtNow = unmatched.isEmpty() && !c.expect().isEmpty();
-        String actual = caughtNow ? "caught" : "missed";
-        if (!actual.equals(c.status())) {
-          wrongStatus.add(c.file() + " is " + actual + ", manifest says " + c.status());
-        }
-        if (caughtNow) {
-          caught++;
-        } else {
-          missed++;
         }
       }
     }
