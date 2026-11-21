@@ -4,7 +4,7 @@ A local screen protector for AI tools. Tinted watches what you copy, and when th
 
 Everything runs on your machine. Tinted sends nothing anywhere: no servers, no accounts, no telemetry.
 
-> **Status: pre-alpha, Phase 5 (clipboard sensor).** The menu-bar app watches what you copy. When the clipboard holds a secret, the pill shows it and offers to replace it with a placeholder. It still has no installer: run it from source, as described below. See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) for the roadmap.
+> **Status: pre-alpha, Phase 6 (quality, performance, docs).** The menu-bar app watches what you copy. When the clipboard holds a secret, the pill shows it and offers to replace it with a placeholder. It still has no installer: run it from source, as described below. See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) for the roadmap.
 
 ## How it will work
 
@@ -12,13 +12,15 @@ Everything runs on your machine. Tinted sends nothing anywhere: no servers, no a
 - A local Java 21 daemon detects secrets with rules based on the open gitleaks rule set and redacts them with deterministic placeholders. It listens on `127.0.0.1` only.
 - A global hotkey turns protection on and off.
 
-Design: [`docs/DESIGN.md`](docs/DESIGN.md), visual reference [`design/mockup.html`](design/mockup.html).
+Design: [`docs/DESIGN.md`](docs/DESIGN.md), visual reference [`design/mockup.html`](design/mockup.html). How the pieces fit: [`docs/architecture.md`](docs/architecture.md).
 
 ## Limitations
 
 Tinted v1 only sees what you copy. It does not see files or command output an AI agent reads by itself (planned for v2 as a local proxy), text you type by hand, or secrets its rules do not recognize. It is a guardrail you can switch off, not enforcement.
 
-By default it offers to clean and does not do it unasked, so a secret stays in the clipboard until you press Clean, or turn on auto-clean in the menu-bar icon's menu. Other apps and clipboard managers can read it before that. Text over 1 MiB is not checked at all. After a Clean, the original stays in Tinted's memory for 30 s for Undo. The full list is in [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) §11 and will move to `docs/threat-model.md`.
+By default it offers to clean and does not do it unasked, so a secret stays in the clipboard until you press Clean, or turn on auto-clean in the menu-bar icon's menu. Other apps and clipboard managers can read it before that. Text over 1 MiB is not checked at all. After a Clean, the original stays in Tinted's memory for 30 s for Undo.
+
+The rules match secrets as written. A key inside base64, split across two strings, or spelled with look-alike letters gets through: 2 of the 13 shapes in `fixtures/adversarial/` are caught. The full list, and everything else Tinted does not protect against, is in [`docs/threat-model.md`](docs/threat-model.md). How fast it is, and how well the rules do on the fixture corpus, is in [`docs/benchmarks.md`](docs/benchmarks.md). The full list is in [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) §11 and will move to `docs/threat-model.md`.
 
 ## Repository layout
 
@@ -28,7 +30,7 @@ app/        Electron app: src/main, src/preload, src/renderer
 rules/      detection rules (gitleaks import arrives in Phase 1)
 policies/   shipped policies
 fixtures/   fake, format-valid test inputs; never real credentials
-docs/       plan, design spec, and (later) architecture, threat model, benchmarks
+docs/       plan, design spec, architecture, threat model, policy reference, benchmarks
 design/     visual mockup
 ```
 
@@ -54,6 +56,14 @@ java -jar core/core-cli/target/core-cli.jar scan --redact < some-file
 
 # check a policy file
 java -jar core/core-cli/target/core-cli.jar policy validate policies/default.json
+
+# score the rules over the fixture corpus: precision and recall per rule, adversarial cases
+java -jar core/core-cli/target/core-cli.jar eval fixtures/manifest.json
+
+# benchmarks: the engine under JMH, and /v1/check latency over loopback
+cd core && mvn -pl core-bench -am package -DskipTests -DskipITs
+java -jar core/core-bench/target/benchmarks.jar EvaluateBench
+java -cp core/core-bench/target/benchmarks.jar dev.tinted.bench.LoopbackLatency
 
 # run the daemon: loopback only, port and token go to daemon.json (owner-only), stops on SIGTERM
 java -jar core/core-daemon/target/core-daemon.jar

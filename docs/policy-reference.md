@@ -29,6 +29,12 @@ Unknown keys, duplicate keys, and wrong types are errors. Validation reports eve
 
 Allowlists inside rules (`rules/tinted-rules.json`) are part of what a rule means, and run during detection. The policy allowlist is the user's own layer on top.
 
+## Allow this
+
+The panel's `Allow this` button adds the finding's fingerprint to a runtime allowlist, through `POST /v1/allowlist`. The daemon keeps it in `allowlist.json` beside the salt, so it survives restarts, and reads it on every scan, so the next check already honors it. The policy file is never changed: it stays the user's own document.
+
+A fingerprint names one value, not a rule. Allowing a key once does not allow other keys of the same kind. The allowlist holds fingerprints only, which say nothing about the value without the salt.
+
 ## Size limits
 
 `maxInputBytes` counts the UTF-8 bytes of the decoded text. The daemon's body limit is a different number, because a JSON body is larger than the text it carries. Its limit on `/v1/check` is `6 × maxInputBytes + 1 KiB`: `\u0001` turns one byte into six, and the extra KiB holds the rest of the JSON. So text that fits `maxInputBytes` never gets rejected for how the client escaped it.
