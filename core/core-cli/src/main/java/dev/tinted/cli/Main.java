@@ -41,6 +41,9 @@ public final class Main {
         Exit code: 0 no findings, 1 findings, 2 error.
       usage: tinted policy validate file
         Checks a policy file and reports every problem with its JSON path.
+      usage: tinted eval manifest.json [--json report.json]
+        Scores detection over the fixture corpus: precision and recall per rule, the false-positive
+        rate over benign files, and whether each adversarial case is caught or missed as recorded.
       usage: tinted rules import [rules-dir]
         Regenerates tinted-rules.json and import-report.txt from gitleaks.toml, tinted-curated.json,
         and tinted-rule-meta.json. rules-dir defaults to ./rules.\
@@ -62,6 +65,9 @@ public final class Main {
       }
       if (arguments.size() == 3 && arguments.subList(0, 2).equals(List.of("policy", "validate"))) {
         return validatePolicy(Path.of(arguments.get(2)), out, err);
+      }
+      if (!arguments.isEmpty() && arguments.get(0).equals("eval")) {
+        return eval(arguments.subList(1, arguments.size()), out, err);
       }
       if (!arguments.isEmpty() && arguments.get(0).equals("scan")) {
         return scan(arguments.subList(1, arguments.size()), in, out, err, saltFile);
@@ -172,6 +178,41 @@ public final class Main {
       return EXIT_ERROR;
     } catch (IOException e) {
       err.println("cannot read " + file);
+      return EXIT_ERROR;
+    }
+  }
+
+  private static int eval(List<String> options, PrintStream out, PrintStream err) {
+    Path manifest = null;
+    Path json = null;
+    for (int i = 0; i < options.size(); i++) {
+      if (options.get(i).equals("--json") && i + 1 < options.size()) {
+        json = Path.of(options.get(++i));
+      } else if (manifest == null) {
+        manifest = Path.of(options.get(i));
+      } else {
+        err.println(USAGE);
+        return EXIT_ERROR;
+      }
+    }
+    if (manifest == null) {
+      err.println(USAGE);
+      return EXIT_ERROR;
+    }
+    try {
+      Eval.Report report = Eval.run(manifest);
+      if (json != null) {
+        Eval.writeJson(report, json);
+      }
+      Eval.printMarkdown(report, out);
+      return EXIT_CLEAN;
+    } catch (Eval.StatusException e) {
+      // File names and the two words caught and missed, never fixture text.
+      err.println("adversarial status out of date:");
+      err.println(e.getMessage());
+      return EXIT_ERROR;
+    } catch (IOException e) {
+      err.println("cannot read " + manifest);
       return EXIT_ERROR;
     }
   }
