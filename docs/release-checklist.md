@@ -17,7 +17,9 @@ cd ../app && npm ci && npm run jre
 npm run package
 ```
 
-CI does the same on an Apple silicon runner for every push to `main` and every pull request, and keeps the arm64 dmg as a workflow artifact, so an Intel machine can still produce the Apple silicon build. The Intel dmg comes from an Intel machine.
+CI does the same on an Apple silicon runner for every pull request and every push to `main` that touches the app or the core, and keeps the arm64 dmg as a workflow artifact for 14 days, so an Intel machine can still produce the Apple silicon build. The Intel dmg comes from an Intel machine.
+
+`npm run package` refuses to start without the runtime and the jar, since electron-builder would otherwise only warn and ship a dmg whose pill stays red, and it ends with `scripts/checkBundle.cjs` on the result.
 
 `npm run package` also flips Electron's fuses on the packed binary (`app/scripts/afterPack.cjs`): no running as Node, no `NODE_OPTIONS`, no inspector flags, code loaded only from the asar, with its integrity checked. Flipping edits the binary, so the hook signs it ad hoc afterwards; Apple silicon refuses a binary without at least that.
 
@@ -28,25 +30,25 @@ CI does the same on an Apple silicon runner for every push to `main` and every p
 - [ ] `Tinted.app/Contents/Resources/core/core-daemon.jar` is there.
 - [ ] `Contents/Info.plist` has `LSUIElement` true, so no Dock icon.
 - [ ] `codesign --verify --deep --strict --verbose=2 Tinted.app` passes (ad hoc signature).
-- [ ] The fuses read back as flipped (`node -e` with `@electron/fuses`, or the check in CI).
+- [ ] `node scripts/checkBundle.cjs` passes: it reads the fuses back, lists the asar, and runs `codesign --verify`. `npm run package` ends with it.
 - [ ] Launching the built app with no Java on `PATH` turns the pill blue, and `ps` shows the daemon running from `Contents/Resources/jre/bin/java`.
 
 ## Clean machine
 
 A fresh macOS user account, or a VM, with no Java installed: `/usr/libexec/java_home` must report none. This is the Phase 7 acceptance check, and it can only be done by a person.
 
-| # | Step | Expected | Result |
-| --- | --- | --- | --- |
-| 1 | Download the dmg through a browser, so it carries the quarantine flag, and install it | Dragging works; the first open is blocked by Gatekeeper | not run |
-| 2 | Open System Settings, Privacy & Security, Open Anyway | Tinted opens after the confirmation. Write down the exact wording and where the button was | not run |
-| 3 | Watch the pill | Blue within 5 s, a blue shield in the menu bar, no Dock icon | not run |
-| 4 | `pgrep -fl core-daemon` in Terminal | One Java process, and its path is inside `Tinted.app/Contents/Resources/jre` | not run |
-| 5 | Press the hotkey twice | Paused, then Protected | not run |
-| 6 | Copy the sample from `docs/manual-checks.md`, press Clean on the toast, paste | Placeholders, no key | not run |
-| 7 | `pkill -9 -f core-daemon.jar` | Red within 3 s, blue again by itself | not run |
-| 8 | Quit Tinted from the shield's menu, then `pgrep -fl core-daemon` | Nothing | not run |
-| 9 | `stat -f %Lp ~/Library/Application\ Support/Tinted/salt` | `600` | not run |
-| 10 | Record macOS version, chip, dmg SHA-256, and build commit here | | not run |
+| #   | Step                                                                                  | Expected                                                                                   | Result  |
+| --- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------- |
+| 1   | Download the dmg through a browser, so it carries the quarantine flag, and install it | Dragging works; the first open is blocked by Gatekeeper                                    | not run |
+| 2   | Open System Settings, Privacy & Security, Open Anyway                                 | Tinted opens after the confirmation. Write down the exact wording and where the button was | not run |
+| 3   | Watch the pill                                                                        | Blue within 5 s, a blue shield in the menu bar, no Dock icon                               | not run |
+| 4   | `pgrep -fl core-daemon` in Terminal                                                   | One Java process, and its path is inside `Tinted.app/Contents/Resources/jre`               | not run |
+| 5   | Press the hotkey twice                                                                | Paused, then Protected                                                                     | not run |
+| 6   | Copy the sample from `docs/manual-checks.md`, press Clean on the toast, paste         | Placeholders, no key                                                                       | not run |
+| 7   | `pkill -9 -f core-daemon.jar`                                                         | Red within 3 s, blue again by itself                                                       | not run |
+| 8   | Quit Tinted from the shield's menu, then `pgrep -fl core-daemon`                      | Nothing                                                                                    | not run |
+| 9   | `stat -f %Lp ~/Library/Application\ Support/Tinted/salt`                              | `600`                                                                                      | not run |
+| 10  | Record macOS version, chip, dmg SHA-256, and build commit here                        |                                                                                            | not run |
 
 ## Signing and notarization, when there is an account
 

@@ -4,12 +4,12 @@ Tinted ships as a `.dmg` with everything inside: the app, the daemon, and a trim
 
 ## Which file
 
-| Mac | File |
-| --- | --- |
+| Mac                          | File                         |
+| ---------------------------- | ---------------------------- |
 | Apple silicon (M1 and later) | `Tinted-<version>-arm64.dmg` |
-| Intel | `Tinted-<version>-x64.dmg` |
+| Intel                        | `Tinted-<version>-x64.dmg`   |
 
-Apple menu, About This Mac, says which chip you have. The wrong one does not run.
+Apple menu, About This Mac, says which chip you have. The Intel build also runs on Apple silicon through Rosetta, which macOS offers to install, only slower. The Apple silicon build does not run on an Intel Mac.
 
 ## Install
 
@@ -40,7 +40,7 @@ Tinted writes its own files under `~/Library/Application Support/Tinted` and `~/
 
 ## Uninstall
 
-Quit Tinted, drag it from Applications to the Bin, and delete the two folders above if you want nothing left. Nothing else is installed anywhere.
+Quit Tinted, drag it from Applications to the Bin, and delete the two folders above if you want nothing left. macOS also keeps a small preferences file for every app, `~/Library/Preferences/dev.tinted.app.plist`; delete that too for a clean slate. Nothing is installed anywhere else.
 
 ## Checking the download
 
