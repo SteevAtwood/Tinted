@@ -1,0 +1,46 @@
+# Packaging, docs/IMPLEMENTATION_PLAN.md Phase 7. Build with: npm run package
+#
+# The Java runtime comes from scripts/buildJre.sh and the daemon jar from the core build. Both go
+# in extraResources, outside the asar, where coreSpawn.ts finds them through process.resourcesPath.
+appId: dev.tinted.app
+productName: Tinted
+copyright: Apache-2.0
+electronVersion: 44.9.3
+npmRebuild: false
+asar: true
+directories:
+  output: dist
+  buildResources: assets
+files:
+  - out/**
+  - assets/icons/**
+  - package.json
+extraResources:
+  - from: runtime/jre
+    to: jre
+  - from: ../core/core-daemon/target/core-daemon.jar
+    to: core/core-daemon.jar
+afterPack: scripts/afterPack.cjs
+mac:
+  category: public.app-category.utilities
+  icon: assets/icon.png
+  # Unsigned, on purpose, for v1. docs/install.md says what that means for the person installing it.
+  identity: null
+  hardenedRuntime: false
+  # No arch here: electron-builder builds for the machine it runs on, and the bundled runtime from
+  # scripts/buildJre.sh is for that same machine. CI on an Apple silicon runner makes the arm64 dmg.
+  target:
+    - target: dmg
+  extendInfo:
+    LSUIElement: true
+    NSHumanReadableCopyright: Apache-2.0
+  artifactName: Tinted-${version}-${arch}.${ext}
+dmg:
+  writeUpdateInfo: false
+  contents:
+    - x: 140
+      y: 180
+    - x: 400
+      y: 180
+      type: link
+      path: /Applications
