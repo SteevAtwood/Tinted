@@ -3,6 +3,7 @@ package dev.tinted.bench;
 import dev.tinted.daemon.Daemon;
 import dev.tinted.engine.detection.RuleSet;
 import dev.tinted.engine.policy.Policy;
+import dev.tinted.engine.policy.RuntimeAllowlist;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -41,7 +42,8 @@ public final class LoopbackLatency {
                 RuleSet.bundled().rules(),
                 policy.maxInputBytes(),
                 Daemon.CHECK_TIMEOUT,
-                policy::actionFor));
+                policy::actionFor,
+                new RuntimeAllowlist()));
     daemon.publish();
     try {
       run(dir.resolve("data"), requests, sizeBytes);

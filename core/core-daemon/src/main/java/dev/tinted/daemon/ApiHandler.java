@@ -5,6 +5,8 @@ import com.fasterxml.jackson.core.exc.StreamConstraintsException;
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
+import dev.tinted.daemon.ApiTypes.AllowlistRequest;
+import dev.tinted.daemon.ApiTypes.AllowlistResponse;
 import dev.tinted.daemon.ApiTypes.CheckRequest;
 import dev.tinted.daemon.ApiTypes.CheckResponse;
 import dev.tinted.daemon.ApiTypes.ErrorResponse;
@@ -27,6 +29,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.IntSupplier;
 
 /**
  * The request pipeline. Checks run cheapest first and the first failure ends the request, so
@@ -54,7 +57,8 @@ final class ApiHandler implements HttpHandler {
       String policyId,
       List<RuleBody> rules,
       int maxInputBytes,
-      Function<Finding, Action> actionFor) {
+      Function<Finding, Action> actionFor,
+      IntSupplier allowlistSize) {
     Info {
       rules = List.copyOf(rules);
     }
@@ -67,7 +71,17 @@ final class ApiHandler implements HttpHandler {
   private final Checker checker;
   private final EventBus events;
   private final Runnable shutdown;
+  private final Allowing allowing;
   private final Map<String, Route> routes;
+
+  /** What the Allow this button does, owned by the daemon's lifecycle. */
+  @FunctionalInterface
+  interface Allowing {
+    /**
+     * @return false when the fingerprint was already allowed
+     */
+    boolean allow(String fingerprint) throws IOException;
+  }
 
   ApiHandler(
       int port,
@@ -76,7 +90,9 @@ final class ApiHandler implements HttpHandler {
       Counters counters,
       Checker checker,
       EventBus events,
-      Runnable shutdown) {
+      Runnable shutdown,
+      Allowing allowing) {
+    this.allowing = allowing;
     this.allowedHosts = Set.of("127.0.0.1:" + port, "localhost:" + port);
     this.token = token.getBytes(StandardCharsets.US_ASCII);
     this.info = info;
@@ -92,6 +108,7 @@ final class ApiHandler implements HttpHandler {
             "/v1/mode", new Route("POST", this::mode),
             "/v1/check", new Route("POST", this::check),
             "/v1/redact", new Route("POST", this::redact),
+            "/v1/allowlist", new Route("POST", this::allowlist),
             "/v1/events", new Route("GET", events::stream),
             "/v1/shutdown", new Route("POST", this::shutdown));
   }
@@ -180,6 +197,7 @@ final class ApiHandler implements HttpHandler {
         info.policyId(),
         info.rules().size(),
         info.maxInputBytes(),
+        info.allowlistSize().getAsInt(),
         counters.snapshot());
   }
 
@@ -220,6 +238,17 @@ final class ApiHandler implements HttpHandler {
       throw new ApiError.Failure(ApiError.BAD_REQUEST);
     }
     return request;
+  }
+
+  /** A fingerprint is metadata, so unlike text it may be checked for shape before anything else. */
+  private void allowlist(HttpExchange exchange) throws IOException {
+    AllowlistRequest request = parse(readBody(exchange, SMALL_BODY_BYTES), AllowlistRequest.class);
+    if (!AllowlistFile.isFingerprint(request.fingerprint())) {
+      throw new ApiError.Failure(ApiError.BAD_REQUEST);
+    }
+    boolean added = allowing.allow(request.fingerprint());
+    counters.allowlistAdds.increment();
+    sendJson(exchange, 200, new AllowlistResponse(added, info.allowlistSize().getAsInt()));
   }
 
   private void shutdown(HttpExchange exchange) throws IOException {

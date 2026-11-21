@@ -7,6 +7,7 @@ import dev.tinted.engine.detection.RuleSetException;
 import dev.tinted.engine.policy.Policy;
 import dev.tinted.engine.policy.PolicyException;
 import dev.tinted.engine.policy.PolicyLoader;
+import dev.tinted.engine.policy.RuntimeAllowlist;
 import dev.tinted.engine.redaction.SaltStore;
 import java.io.IOException;
 import java.io.InputStream;
@@ -80,16 +81,18 @@ public final class Main {
     RuleSet rules = RuleSet.bundled();
     Path dataDir = AppDirs.dataDir();
     byte[] salt = SaltStore.loadOrCreate(dataDir.resolve("salt"));
+    RuntimeAllowlist allowlist = new AllowlistFile(dataDir).load();
     return Daemon.start(
         new Daemon.Config(
             dataDir,
             AppDirs.logDir(),
-            new DefaultGuardEngine(rules, policy, salt),
+            new DefaultGuardEngine(rules, policy, allowlist, salt),
             policy.id(),
             rules.rules(),
             policy.maxInputBytes(),
             Daemon.CHECK_TIMEOUT,
-            policy::actionFor));
+            policy::actionFor,
+            allowlist));
   }
 
   private static Policy loadPolicy(Path file) throws IOException {

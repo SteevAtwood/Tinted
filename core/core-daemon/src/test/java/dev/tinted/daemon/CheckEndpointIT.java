@@ -452,6 +452,54 @@ class CheckEndpointIT {
   }
 
   @Test
+  void anAllowedFingerprintDropsTheFindingAndSurvivesARestart() throws Exception {
+    String fingerprint;
+    try (TestDaemon daemon = TestDaemon.real(dir)) {
+      JsonNode first = json(daemon.check("key=" + AWS_KEY));
+      fingerprint = first.get("findings").get(0).get("fingerprint").asText();
+
+      JsonNode added =
+          json(daemon.post("/v1/allowlist", "{\"fingerprint\":\"" + fingerprint + "\"}"));
+      assertThat(added.get("added").asBoolean()).isTrue();
+      assertThat(added.get("size").asInt()).isEqualTo(1);
+
+      JsonNode second = json(daemon.check("key=" + AWS_KEY));
+      assertThat(second.get("action").asText()).isEqualTo("ALLOW");
+      assertThat(second.get("findings")).isEmpty();
+      assertThat(daemon.counter("allowlisted")).isEqualTo(1);
+      assertThat(daemon.counter("allowlistAdds")).isEqualTo(1);
+      assertThat(json(daemon.get("/v1/status")).get("allowlistSize").asInt()).isEqualTo(1);
+
+      JsonNode again =
+          json(daemon.post("/v1/allowlist", "{\"fingerprint\":\"" + fingerprint + "\"}"));
+      assertThat(again.get("added").asBoolean()).isFalse();
+    }
+
+    try (TestDaemon restarted = TestDaemon.real(dir)) {
+      assertThat(json(restarted.check("key=" + AWS_KEY)).get("findings")).isEmpty();
+      assertThat(json(restarted.get("/v1/status")).get("allowlistSize").asInt()).isEqualTo(1);
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "",
+        "{}",
+        "{\"fingerprint\":null}",
+        "{\"fingerprint\":\"short\"}",
+        "{\"fingerprint\":\"0123456789ABCDEF\"}",
+        "{\"fingerprint\":\"AKIATINTEDFAKE234567\"}",
+        "{\"fingerprint\":\"0123456789abcdef\",\"extra\":1}",
+      })
+  void aBadAllowlistRequestGets400AndAllowsNothing(String body) throws Exception {
+    try (TestDaemon daemon = TestDaemon.real(dir)) {
+      assertThat(daemon.post("/v1/allowlist", body).statusCode()).isEqualTo(400);
+      assertThat(json(daemon.get("/v1/status")).get("allowlistSize").asInt()).isZero();
+    }
+  }
+
+  @Test
   void healthReportsStatusVersionAndMode() throws Exception {
     try (TestDaemon daemon = TestDaemon.real(dir)) {
       JsonNode health = json(daemon.get("/v1/health"));

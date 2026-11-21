@@ -6,6 +6,7 @@ import dev.tinted.engine.audit.AuditSink;
 import dev.tinted.engine.detection.Rule;
 import dev.tinted.engine.model.Action;
 import dev.tinted.engine.model.Finding;
+import dev.tinted.engine.policy.RuntimeAllowlist;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
@@ -67,9 +68,12 @@ public final class Daemon {
       List<Rule> rules,
       int maxInputBytes,
       Duration checkTimeout,
-      Function<Finding, Action> actionFor) {}
+      Function<Finding, Action> actionFor,
+      RuntimeAllowlist allowlist) {}
 
   private final Path dataDir;
+  private final RuntimeAllowlist allowlist;
+  private final AllowlistFile allowlistFile;
   private final FileChannel lockChannel;
   private final FileLock lock;
   private final AuditLog audit;
@@ -84,6 +88,8 @@ public final class Daemon {
 
   private Daemon(Config config, FileChannel lockChannel, FileLock lock) throws IOException {
     this.dataDir = config.dataDir();
+    this.allowlist = config.allowlist();
+    this.allowlistFile = new AllowlistFile(dataDir);
     this.lockChannel = lockChannel;
     this.lock = lock;
     Counters counters = new Counters();
@@ -121,11 +127,13 @@ public final class Daemon {
                 config.policyId(),
                 config.rules().stream().map(r -> new ApiTypes.RuleBody(r.id(), r.name())).toList(),
                 config.maxInputBytes(),
-                config.actionFor()),
+                config.actionFor(),
+                allowlist::size),
             counters,
             checker,
             events,
-            () -> Thread.ofPlatform().daemon().name("tinted-stop").start(this::stop));
+            () -> Thread.ofPlatform().daemon().name("tinted-stop").start(this::stop),
+            this::allow);
     // The root context, so every path goes through the pipeline and not the server's default 404.
     this.server.createContext("/", handler);
     this.server.start();
@@ -173,6 +181,15 @@ public final class Daemon {
         DaemonFile.write(dataDir, contents);
       }
     }
+  }
+
+  /** Applies to the next check at once, and to every later start through the file. */
+  private boolean allow(String fingerprint) throws IOException {
+    boolean added = allowlist.add(fingerprint);
+    if (added) {
+      allowlistFile.save(allowlist);
+    }
+    return added;
   }
 
   private static String newToken() {

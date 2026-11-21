@@ -10,6 +10,7 @@ import dev.tinted.engine.model.Action;
 import dev.tinted.engine.model.Finding;
 import dev.tinted.engine.policy.Policy;
 import dev.tinted.engine.policy.PolicyLoader;
+import dev.tinted.engine.policy.RuntimeAllowlist;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -55,17 +56,21 @@ final class TestDaemon implements AutoCloseable {
   }
 
   static TestDaemon real(Path dir, Policy policy) throws Exception {
+    // As Main does: whatever an earlier daemon in this directory allowed is loaded back.
+    RuntimeAllowlist allowlist = new AllowlistFile(dir.resolve("data")).load();
     return with(
         dir,
-        new DefaultGuardEngine(RULES, policy, salt()),
+        new DefaultGuardEngine(RULES, policy, allowlist, salt()),
         policy.maxInputBytes(),
         Daemon.CHECK_TIMEOUT,
-        policy::actionFor);
+        policy::actionFor,
+        allowlist);
   }
 
   static TestDaemon with(Path dir, GuardEngine engine, int maxInputBytes, Duration timeout)
       throws Exception {
-    return with(dir, engine, maxInputBytes, timeout, finding -> Action.WARN);
+    return with(
+        dir, engine, maxInputBytes, timeout, finding -> Action.WARN, new RuntimeAllowlist());
   }
 
   private static TestDaemon with(
@@ -73,7 +78,8 @@ final class TestDaemon implements AutoCloseable {
       GuardEngine engine,
       int maxInputBytes,
       Duration timeout,
-      Function<Finding, Action> actionFor)
+      Function<Finding, Action> actionFor,
+      RuntimeAllowlist allowlist)
       throws Exception {
     Captured.start();
     Path data = dir.resolve("data");
@@ -81,7 +87,15 @@ final class TestDaemon implements AutoCloseable {
     Daemon daemon =
         Daemon.start(
             new Daemon.Config(
-                data, logs, engine, "default", RULES.rules(), maxInputBytes, timeout, actionFor));
+                data,
+                logs,
+                engine,
+                "default",
+                RULES.rules(),
+                maxInputBytes,
+                timeout,
+                actionFor,
+                allowlist));
     daemon.publish();
     return new TestDaemon(daemon, data, logs);
   }

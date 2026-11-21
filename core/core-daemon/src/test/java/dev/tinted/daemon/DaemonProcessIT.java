@@ -115,6 +115,32 @@ class DaemonProcessIT {
   }
 
   @Test
+  void anAllowedFingerprintIsKeptInAPrivateFileAcrossProcesses() throws Exception {
+    Process first = launch();
+    JsonNode info = awaitDaemonFile();
+    String fingerprint = "0123456789abcdef";
+    HttpRequest allow =
+        HttpRequest.newBuilder(
+                URI.create("http://127.0.0.1:" + info.get("port").asInt() + "/v1/allowlist"))
+            .header("Authorization", "Bearer " + info.get("token").asText())
+            .POST(HttpRequest.BodyPublishers.ofString("{\"fingerprint\":\"" + fingerprint + "\"}"))
+            .build();
+    HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
+    assertThat(client.send(allow, HttpResponse.BodyHandlers.ofString()).statusCode())
+        .isEqualTo(200);
+    assertThat(Files.getPosixFilePermissions(dataDir.resolve("allowlist.json")))
+        .isEqualTo(PosixFilePermissions.fromString("rw-------"));
+    first.destroy();
+    exitCode(first);
+
+    launch();
+    JsonNode next = awaitDaemonFile();
+    HttpResponse<String> status = call(next, "GET", "/v1/status");
+
+    assertThat(TestDaemon.JSON.readTree(status.body()).get("allowlistSize").asInt()).isEqualTo(1);
+  }
+
+  @Test
   void daemonFileIsPrivateAndHasOnlyTheAgreedFields() throws Exception {
     Process process = launch();
     JsonNode info = awaitDaemonFile();

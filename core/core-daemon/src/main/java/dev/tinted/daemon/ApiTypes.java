@@ -26,6 +26,11 @@ final class ApiTypes {
 
   record ModeRequest(Mode mode) {}
 
+  record AllowlistRequest(String fingerprint) {}
+
+  /** {@code added} is false when the fingerprint was already allowed. */
+  record AllowlistResponse(boolean added, int size) {}
+
   record FindingBody(
       String ruleId,
       String category,
@@ -77,6 +82,7 @@ final class ApiTypes {
       String policyId,
       int ruleCount,
       int maxInputBytes,
+      int allowlistSize,
       Counters.Snapshot counters) {}
 
   record ShutdownResponse(String status) {}

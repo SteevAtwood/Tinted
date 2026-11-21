@@ -109,6 +109,7 @@ class NoSecretsLeakIT {
     }
     daemon.check(canary + "x".repeat(1024 * 1024));
     daemon.post("/v1/redact", "{\"text\":\"" + canary);
+    daemon.post("/v1/allowlist", "{\"fingerprint\":\"" + canary + "\"}");
     daemon.post("/v1/redact", "{\"text\":\"" + canary + "\",\"source\":\"CLIPBOARD\"}");
     daemon.get("/v1/" + canary);
     daemon.get("/v1/health?value=" + canary);
