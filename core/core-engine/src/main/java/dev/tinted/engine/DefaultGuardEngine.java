@@ -8,6 +8,7 @@ import dev.tinted.engine.model.Decision;
 import dev.tinted.engine.model.Finding;
 import dev.tinted.engine.model.GuardInput;
 import dev.tinted.engine.policy.Policy;
+import dev.tinted.engine.policy.RuntimeAllowlist;
 import dev.tinted.engine.redaction.Fingerprinter;
 import dev.tinted.engine.redaction.Redactor;
 import java.nio.charset.StandardCharsets;
@@ -34,12 +35,23 @@ public final class DefaultGuardEngine implements GuardEngine {
 
   private final DetectionPipeline pipeline;
   private final Policy policy;
+  private final RuntimeAllowlist runtimeAllowlist;
   private final Fingerprinter fingerprinter;
 
   public DefaultGuardEngine(RuleSet rules, Policy policy, byte[] salt) {
+    this(rules, policy, new RuntimeAllowlist(), salt);
+  }
+
+  /**
+   * @param runtimeAllowlist fingerprints allowed while running, on top of the policy's own list.
+   *     The engine reads it on every scan, so an addition applies to the next check.
+   */
+  public DefaultGuardEngine(
+      RuleSet rules, Policy policy, RuntimeAllowlist runtimeAllowlist, byte[] salt) {
     this.fingerprinter = new Fingerprinter(salt);
     this.pipeline = new DetectionPipeline(rules, fingerprinter);
     this.policy = policy;
+    this.runtimeAllowlist = runtimeAllowlist;
   }
 
   @Override
@@ -62,7 +74,7 @@ public final class DefaultGuardEngine implements GuardEngine {
     for (Finding finding : pipeline.scan(text)) {
       ScanInterruptedException.throwIfInterrupted();
       String secret = text.substring(finding.start(), finding.end());
-      if (policy.allowlisted(finding, secret)) {
+      if (policy.allowlisted(finding, secret) || runtimeAllowlist.contains(finding.fingerprint())) {
         allowlisted++;
       } else {
         scored.add(new Scored(finding, policy.actionFor(finding)));

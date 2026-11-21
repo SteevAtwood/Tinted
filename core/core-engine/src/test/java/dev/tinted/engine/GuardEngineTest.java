@@ -13,6 +13,7 @@ import dev.tinted.engine.model.Severity;
 import dev.tinted.engine.model.Source;
 import dev.tinted.engine.policy.Policy;
 import dev.tinted.engine.policy.PolicyLoader;
+import dev.tinted.engine.policy.RuntimeAllowlist;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -80,6 +81,25 @@ class GuardEngineTest {
     assertThat(decision.findings()).isEmpty();
     assertThat(decision.action()).isEqualTo(Action.ALLOW);
     assertThat(decision.allowlisted()).isEqualTo(2);
+  }
+
+  @Test
+  void aFingerprintAllowedAtRuntimeDropsTheFindingFromTheNextCheck() {
+    RuntimeAllowlist allowed = new RuntimeAllowlist();
+    GuardEngine engine =
+        new DefaultGuardEngine(RuleSet.bundled(), PolicyLoader.bundled(), allowed, salt(1));
+    String text = "key=" + AWS_KEY;
+
+    Decision before = check(engine, text);
+    assertThat(before.action()).isEqualTo(Action.REDACT);
+    assertThat(allowed.add(before.findings().get(0).fingerprint())).isTrue();
+
+    Decision after = check(engine, text);
+    assertThat(after.action()).isEqualTo(Action.ALLOW);
+    assertThat(after.findings()).isEmpty();
+    assertThat(after.allowlisted()).isEqualTo(1);
+    // A different secret is still caught: the fingerprint names one value, not the rule.
+    assertThat(check(engine, "key=AKIATINTEDFAKE765432").action()).isEqualTo(Action.REDACT);
   }
 
   @Test
