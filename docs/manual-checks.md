@@ -4,6 +4,10 @@ What tests cannot prove, because it depends on macOS and on what a person sees. 
 
 Run the app with `cd app && mise exec -- npm run dev`, after building the daemon jar.
 
+## Phase 7
+
+The clean-machine install, on a fresh macOS user account with no Java, is the table in `docs/release-checklist.md`. It is the Phase 7 acceptance check and has not run.
+
 ## Phase 6
 
 | # | Check | Expected | Result |

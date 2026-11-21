@@ -4,7 +4,7 @@ A local screen protector for AI tools. Tinted watches what you copy, and when th
 
 Everything runs on your machine. Tinted sends nothing anywhere: no servers, no accounts, no telemetry.
 
-> **Status: pre-alpha, Phase 6 (quality, performance, docs).** The menu-bar app watches what you copy. When the clipboard holds a secret, the pill shows it and offers to replace it with a placeholder. It still has no installer: run it from source, as described below. See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) for the roadmap.
+> **Status: pre-alpha, Phase 7 (packaging).** The menu-bar app watches what you copy. When the clipboard holds a secret, the pill shows it and offers to replace it with a placeholder. It builds into a dmg with its own Java runtime inside; there is no signed release yet, so installing takes one trip through System Settings, see [`docs/install.md`](docs/install.md). See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) for the roadmap.
 
 ## How it will work
 
@@ -33,6 +33,10 @@ fixtures/   fake, format-valid test inputs; never real credentials
 docs/       plan, design spec, architecture, threat model, policy reference, benchmarks
 design/     visual mockup
 ```
+
+## Install
+
+Build the dmg or take one from a CI run, open it, drag Tinted to Applications. The first launch is blocked by Gatekeeper because the app is unsigned; [`docs/install.md`](docs/install.md) has the steps past that, and what the app does and does not touch. No Java has to be installed: a trimmed runtime is inside the app.
 
 ## Development
 
@@ -79,6 +83,9 @@ cd app && npm run e2e             # the real app and core, needs the daemon jar 
 # run the app: build the daemon jar first, then start with Java 21 on hand
 cd core && mvn -pl core-daemon -am package -DskipTests -DskipITs
 cd app && mise exec -- npm run dev
+
+# the dmg for this machine: link the Java runtime, prove the daemon runs on it, then package
+cd app && mise exec -- npm run jre && mise exec -- npm run package
 ```
 
 The first `npm run dev` downloads the Electron binary (checksum-verified). Quit the dev app from its menu-bar icon or with Ctrl+C in the terminal.
