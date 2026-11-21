@@ -20,7 +20,13 @@ const json = (res: ServerResponse, body: unknown, status = 200) => {
   res.end(JSON.stringify(body));
 };
 
-const STATUS = { mode: 'ON', policyId: 'default', ruleCount: 218, maxInputBytes: 1048576 };
+const STATUS = {
+  mode: 'ON',
+  policyId: 'default',
+  ruleCount: 218,
+  maxInputBytes: 1048576,
+  allowlistSize: 0,
+};
 
 const EVENT = {
   id: 3,
@@ -137,6 +143,21 @@ describe('core client', () => {
     const client = await serve((_req, res) => json(res, { action: 'NOPE', findings: [] }));
 
     await expect(client.check('text')).rejects.toBeInstanceOf(CoreRequestError);
+  });
+
+  it('allows a fingerprint and reports whether it was new', async () => {
+    let body = '';
+    let url = '';
+    const client = await serve((req, res) => {
+      url = req.url ?? '';
+      req.on('data', (chunk: Buffer) => (body += chunk.toString()));
+      req.on('end', () => json(res, { added: true, size: 1 }));
+    });
+
+    await expect(client.allow('0123456789abcdef')).resolves.toBe(true);
+
+    expect(url).toBe('/v1/allowlist');
+    expect(JSON.parse(body)).toEqual({ fingerprint: '0123456789abcdef' });
   });
 
   it('reports a refused connection as offline', async () => {

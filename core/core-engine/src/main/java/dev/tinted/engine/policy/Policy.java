@@ -53,6 +53,17 @@ public final class Policy {
     return defaultAction;
   }
 
+  /** The fingerprint list alone. Fingerprints are checked after overlaps merge, the rest before. */
+  public boolean allowlistedFingerprint(String fingerprint) {
+    return allowedFingerprints.contains(fingerprint);
+  }
+
+  /** Rule ids and regexes, which describe a value whatever span it ends up in. */
+  public boolean allowlistedByRuleOrRegex(Finding finding, String secret) {
+    return allowedRuleIds.contains(finding.ruleId())
+        || allowedRegexes.stream().anyMatch(regex -> regex.matcher(secret).find());
+  }
+
   /** Allowlist regexes run against the secret value, not the surrounding line. */
   public boolean allowlisted(Finding finding, String secret) {
     return allowedRuleIds.contains(finding.ruleId())

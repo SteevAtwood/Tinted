@@ -6,6 +6,7 @@ import dev.tinted.engine.audit.AuditSink;
 import dev.tinted.engine.detection.Rule;
 import dev.tinted.engine.model.Action;
 import dev.tinted.engine.model.Finding;
+import dev.tinted.engine.policy.RuntimeAllowlist;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
@@ -18,6 +19,7 @@ import java.nio.file.StandardOpenOption;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Properties;
 import java.util.Set;
@@ -67,9 +69,13 @@ public final class Daemon {
       List<Rule> rules,
       int maxInputBytes,
       Duration checkTimeout,
-      Function<Finding, Action> actionFor) {}
+      Function<Finding, Action> actionFor,
+      RuntimeAllowlist allowlist) {}
 
   private final Path dataDir;
+  private final RuntimeAllowlist allowlist;
+  private final AllowlistFile allowlistFile;
+  private final Object allowLock = new Object();
   private final FileChannel lockChannel;
   private final FileLock lock;
   private final AuditLog audit;
@@ -84,6 +90,8 @@ public final class Daemon {
 
   private Daemon(Config config, FileChannel lockChannel, FileLock lock) throws IOException {
     this.dataDir = config.dataDir();
+    this.allowlist = config.allowlist();
+    this.allowlistFile = new AllowlistFile(dataDir);
     this.lockChannel = lockChannel;
     this.lock = lock;
     Counters counters = new Counters();
@@ -121,11 +129,13 @@ public final class Daemon {
                 config.policyId(),
                 config.rules().stream().map(r -> new ApiTypes.RuleBody(r.id(), r.name())).toList(),
                 config.maxInputBytes(),
-                config.actionFor()),
+                config.actionFor(),
+                allowlist::size),
             counters,
             checker,
             events,
-            () -> Thread.ofPlatform().daemon().name("tinted-stop").start(this::stop));
+            () -> Thread.ofPlatform().daemon().name("tinted-stop").start(this::stop),
+            this::allow);
     // The root context, so every path goes through the pipeline and not the server's default 404.
     this.server.createContext("/", handler);
     this.server.start();
@@ -172,6 +182,25 @@ public final class Daemon {
       if (!stopping.get()) {
         DaemonFile.write(dataDir, contents);
       }
+    }
+  }
+
+  /**
+   * Applies to the next check at once, and to every later start through the file. The file is
+   * written first: a fingerprint the daemon honors but the file lost would come back as a finding
+   * after a restart, while the app still believed it allowed. Serialized, so two adds at once
+   * cannot write a file that lacks one of them.
+   */
+  private boolean allow(String fingerprint) throws IOException {
+    synchronized (allowLock) {
+      if (allowlist.contains(fingerprint)) {
+        return false;
+      }
+      Set<String> next = new HashSet<>(allowlist.snapshot());
+      next.add(fingerprint);
+      allowlistFile.save(next);
+      allowlist.add(fingerprint);
+      return true;
     }
   }
 

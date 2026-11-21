@@ -224,9 +224,24 @@ export class AppController {
       this.dispatch({ type: 'clipboard-cleaned', findings, remaining, auto, at: this.deps.now() }),
     onUndone: (findings) => this.dispatch({ type: 'clipboard-undone', findings }),
     onUndoExpired: () => this.dispatch({ type: 'undo-expired' }),
+    onAllowed: (fingerprint, remaining) =>
+      this.dispatch({ type: 'allowed', fingerprint, remaining }),
     onCheckFailed: (reason) => this.dispatch({ type: 'core-lost', reason }),
     onReadFailing: (failing) => this.dispatch({ type: 'clipboard-failing', failing }),
   };
+
+  /**
+   * The fingerprint behind a row, for Allow this. Null unless that secret is in the clipboard now
+   * and the policy does not block it, so a renderer cannot allow more than the panel offers.
+   */
+  fingerprintOf(rowId: string): string | null {
+    const row = this.state.rows.find((r) => r.id === rowId);
+    if (!row || row.action === 'BLOCK') {
+      return null;
+    }
+    const pending = this.state.pending.some((finding) => finding.fingerprint === row.fingerprint);
+    return pending ? row.fingerprint : null;
+  }
 
   setAutoClean(autoClean: boolean): void {
     this.updateSettings({ autoClean });

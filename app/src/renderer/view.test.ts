@@ -38,6 +38,7 @@ const ROW: FeedRow = {
   placeholder: null,
   canClean: true,
   canUndo: false,
+  allowed: false,
 };
 
 describe('pill words', () => {
@@ -129,9 +130,23 @@ describe('panel words', () => {
       placeholder: null,
       canClean: true,
       canUndo: false,
+      canAllow: true,
     });
     expect(rowView({ ...ROW, action: 'WARN' }, NOW).action).toBe('warn');
     expect(rowView({ ...ROW, action: 'BLOCK' }, NOW).action).toBe('block');
+  });
+
+  it('says so for an allowed secret, and offers nothing more for it', () => {
+    const view = rowView({ ...ROW, allowed: true, canClean: false }, NOW);
+
+    expect(view.outcome).toBe('Allowed · will not be reported again');
+    expect(view.canAllow).toBe(false);
+    expect(view.canClean).toBe(false);
+  });
+
+  it('offers Allow this only while the secret is still reported', () => {
+    expect(rowView({ ...ROW, canClean: false }, NOW).canAllow).toBe(false);
+    expect(rowView({ ...ROW, action: 'BLOCK' }, NOW).canAllow).toBe(false);
   });
 
   it('shows the placeholder of a secret the user cleaned', () => {

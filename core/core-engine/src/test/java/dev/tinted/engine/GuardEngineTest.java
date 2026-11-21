@@ -13,6 +13,7 @@ import dev.tinted.engine.model.Severity;
 import dev.tinted.engine.model.Source;
 import dev.tinted.engine.policy.Policy;
 import dev.tinted.engine.policy.PolicyLoader;
+import dev.tinted.engine.policy.RuntimeAllowlist;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -80,6 +81,80 @@ class GuardEngineTest {
     assertThat(decision.findings()).isEmpty();
     assertThat(decision.action()).isEqualTo(Action.ALLOW);
     assertThat(decision.allowlisted()).isEqualTo(2);
+  }
+
+  @Test
+  void aFingerprintAllowedAtRuntimeDropsTheFindingFromTheNextCheck() {
+    RuntimeAllowlist allowed = new RuntimeAllowlist();
+    GuardEngine engine =
+        new DefaultGuardEngine(RuleSet.bundled(), PolicyLoader.bundled(), allowed, salt(1));
+    String text = "key=" + AWS_KEY;
+
+    Decision before = check(engine, text);
+    assertThat(before.action()).isEqualTo(Action.REDACT);
+    assertThat(allowed.add(before.findings().get(0).fingerprint())).isTrue();
+
+    Decision after = check(engine, text);
+    assertThat(after.action()).isEqualTo(Action.ALLOW);
+    assertThat(after.findings()).isEmpty();
+    assertThat(after.allowlisted()).isEqualTo(1);
+    // A different secret is still caught: the fingerprint names one value, not the rule.
+    assertThat(check(engine, "key=AKIATINTEDFAKE765432").action()).isEqualTo(Action.REDACT);
+  }
+
+  /** The password rule's value holds the key, so the two merge into one wider finding. */
+  private static final String MERGED = "password = \"" + AWS_KEY + "-extra1\"";
+
+  @Test
+  void allowingAMergedFindingWorksOnTheFingerprintTheUserSaw() {
+    RuntimeAllowlist allowed = new RuntimeAllowlist();
+    GuardEngine engine =
+        new DefaultGuardEngine(RuleSet.bundled(), PolicyLoader.bundled(), allowed, salt(1));
+
+    Decision before = check(engine, MERGED);
+    assertThat(before.findings()).hasSize(1);
+    String widened = before.findings().get(0).fingerprint();
+    assertThat(widened).isNotEqualTo(check(engine, AWS_KEY).findings().get(0).fingerprint());
+
+    allowed.add(widened);
+    Decision after = check(engine, MERGED);
+
+    assertThat(after.action()).isEqualTo(Action.ALLOW);
+    assertThat(after.findings()).isEmpty();
+    assertThat(after.allowlisted()).isEqualTo(1);
+  }
+
+  @Test
+  void anAllowedKeyInsideAPasswordLiteralLeavesOnlyTheWeakerFinding() {
+    RuntimeAllowlist allowed = new RuntimeAllowlist();
+    GuardEngine engine =
+        new DefaultGuardEngine(RuleSet.bundled(), PolicyLoader.bundled(), allowed, salt(1));
+    allowed.add(check(engine, AWS_KEY).findings().get(0).fingerprint());
+
+    Decision decision = check(engine, MERGED);
+
+    assertThat(decision.action()).isEqualTo(Action.WARN);
+    assertThat(decision.findings()).extracting(Finding::ruleId).doesNotContain("aws-access-key-id");
+    assertThat(decision.allowlisted()).isEqualTo(1);
+  }
+
+  @Test
+  void aPolicyFingerprintAlsoCoversAMergedFinding() {
+    String widened = check(DEFAULT, MERGED).findings().get(0).fingerprint();
+    GuardEngine engine =
+        engine(
+            policy(
+                """
+                [{"match":{"severity":["CRITICAL","HIGH","MEDIUM"]},"action":"REDACT"}]
+                """,
+                "{\"fingerprints\":[\"" + widened + "\"]}",
+                "ALLOW",
+                4096));
+
+    Decision decision = check(engine, MERGED);
+
+    assertThat(decision.findings()).isEmpty();
+    assertThat(decision.allowlisted()).isEqualTo(1);
   }
 
   @Test

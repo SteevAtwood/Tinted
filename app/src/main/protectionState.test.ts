@@ -84,6 +84,7 @@ describe('feed', () => {
         placeholder: null,
         canClean: false,
         canUndo: false,
+        allowed: false,
       },
     ]);
     expect(view(state).hidden).toBe(0);
@@ -322,6 +323,36 @@ describe('clipboard', () => {
     expect(older?.status).toBe('found');
   });
 
+  it('an allowed secret: marked, no longer cleanable, and the toast goes when nothing is left', () => {
+    const state = transition(found(), {
+      type: 'allowed',
+      fingerprint: FINDING.fingerprint,
+      remaining: [],
+    });
+
+    const snapshot = view(state);
+    expect(snapshot.feed[0]).toMatchObject({ allowed: true, canClean: false, canUndo: false });
+    expect(snapshot.toast).toBeNull();
+    expect(snapshot.hidden).toBe(0);
+  });
+
+  it('allowing one secret keeps the toast and Clean for the others', () => {
+    const remaining = [{ ruleId: WARNED.ruleId, fingerprint: WARNED.fingerprint }];
+    const state = transition(found(up(), [NEW, WARNED]), {
+      type: 'allowed',
+      fingerprint: FINDING.fingerprint,
+      remaining,
+    });
+
+    const snapshot = view(state);
+    expect(snapshot.toast?.kind).toBe('found');
+    expect(snapshot.feed.find((row) => row.action === 'WARN')?.canClean).toBe(true);
+    expect(snapshot.feed.find((row) => row.action === 'REDACT')).toMatchObject({
+      allowed: true,
+      canClean: false,
+    });
+  });
+
   it('names how many secrets a toast is about', () => {
     const named = transition(up(), { type: 'rules', names: { r: 'Short name' } });
 
@@ -367,6 +398,7 @@ describe('snapshot', () => {
     ]);
     expect(Object.keys(snapshot.feed[0] ?? {}).sort()).toEqual([
       'action',
+      'allowed',
       'at',
       'canClean',
       'canUndo',

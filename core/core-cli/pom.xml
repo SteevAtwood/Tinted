@@ -48,6 +48,7 @@
         <configuration>
           <systemPropertyVariables>
             <tinted.rules>${project.basedir}/../../rules</tinted.rules>
+            <tinted.fixtures>${project.basedir}/../../fixtures</tinted.fixtures>
           </systemPropertyVariables>
         </configuration>
       </plugin>

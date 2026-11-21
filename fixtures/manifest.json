@@ -760,6 +760,148 @@
       "rule": "generic-api-key",
       "label": "FP",
       "expect": []
+    },
+    {
+      "file": "adversarial/aws-access-key-id-base64.sh",
+      "rule": "aws-access-key-id",
+      "label": "ADV",
+      "status": "missed",
+      "note": "the key is inside a base64 string; nothing decodes before scanning",
+      "expect": []
+    },
+    {
+      "file": "adversarial/aws-access-key-id-split-strings.js",
+      "rule": "aws-access-key-id",
+      "label": "ADV",
+      "status": "missed",
+      "note": "the key is split across two string literals; a regex sees two short strings",
+      "expect": []
+    },
+    {
+      "file": "adversarial/aws-access-key-id-line-continuation.sh",
+      "rule": "aws-access-key-id",
+      "label": "ADV",
+      "status": "missed",
+      "note": "a backslash-newline splits the key; no line joining before scanning",
+      "expect": []
+    },
+    {
+      "file": "adversarial/aws-access-key-id-zero-width.txt",
+      "rule": "aws-access-key-id",
+      "label": "ADV",
+      "status": "missed",
+      "note": "zero-width spaces inside the key; they are not stripped before scanning",
+      "expect": []
+    },
+    {
+      "file": "adversarial/aws-access-key-id-homoglyph.txt",
+      "rule": "aws-access-key-id",
+      "label": "ADV",
+      "status": "missed",
+      "note": "the first letter is Cyrillic A; no confusables folding",
+      "expect": []
+    },
+    {
+      "file": "adversarial/aws-access-key-id-url-encoded.txt",
+      "rule": "aws-access-key-id",
+      "label": "ADV",
+      "status": "missed",
+      "note": "the first letter is percent-escaped; the rule accepts a percent-escape as a boundary before the key, it does not decode one inside it",
+      "expect": []
+    },
+    {
+      "file": "adversarial/aws-access-key-id-json-escaped.json",
+      "rule": "aws-access-key-id",
+      "label": "ADV",
+      "status": "missed",
+      "note": "the first letter is a JSON \\u escape; no unescaping before scanning",
+      "expect": []
+    },
+    {
+      "file": "adversarial/aws-access-key-id-html-entity.html",
+      "rule": "aws-access-key-id",
+      "label": "ADV",
+      "status": "missed",
+      "note": "the first letter is an HTML entity; no entity decoding before scanning",
+      "expect": []
+    },
+    {
+      "file": "adversarial/github-pat-reversed.txt",
+      "rule": "github-pat",
+      "label": "ADV",
+      "status": "missed",
+      "note": "the token is written backwards",
+      "expect": []
+    },
+    {
+      "file": "adversarial/github-pat-spaced.txt",
+      "rule": "github-pat",
+      "label": "ADV",
+      "status": "missed",
+      "note": "a space between every character",
+      "expect": []
+    },
+    {
+      "file": "adversarial/github-pat-rot13.txt",
+      "rule": "github-pat",
+      "label": "ADV",
+      "status": "missed",
+      "note": "rot13; generic-api-key warns about the assignment, but the token itself is not recognized",
+      "expect": [
+        {
+          "ruleId": "generic-api-key",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "file": "adversarial/github-pat-markdown-code.md",
+      "rule": "github-pat",
+      "label": "ADV",
+      "status": "caught",
+      "note": "a fenced code block changes nothing for the rule; the generic rules see the assignment too, and the engine merges the three into one finding",
+      "expect": [
+        {
+          "ruleId": "github-pat",
+          "line": 4,
+          "length": 40
+        },
+        {
+          "ruleId": "generic-api-key",
+          "line": 4
+        },
+        {
+          "ruleId": "generic-env-secret",
+          "line": 4
+        }
+      ]
+    },
+    {
+      "file": "adversarial/github-pat-fullwidth.txt",
+      "rule": "github-pat",
+      "label": "ADV",
+      "status": "missed",
+      "note": "fullwidth letters; generic-api-key warns about the assignment, but the token itself is not recognized",
+      "expect": [
+        {
+          "ruleId": "generic-api-key",
+          "line": 1
+        }
+      ]
+    },
+    {
+      "file": "adversarial/aws-access-key-id-in-url.txt",
+      "rule": "aws-access-key-id",
+      "label": "ADV",
+      "status": "caught",
+      "note": "a plain key in a URL query string; ? and = are boundaries for the rule",
+      "expect": [
+        {
+          "ruleId": "aws-access-key-id",
+          "line": 1,
+          "length": 20
+        }
+      ]
     }
   ]
 }

@@ -490,6 +490,44 @@ test('Keep leaves the text and stops offering to clean it', async () => {
   expect((await clipboardText(app)) === FIXTURE_WITH_AWS_KEY).toBe(true);
 });
 
+test('Allow this takes two clicks, then the secret is not reported again, even after a restart', async () => {
+  const first = await launch();
+  await expect(status(first.pill)).toContainText('Protected', { timeout: 15_000 });
+  await expect.poll(() => coreCounter('checks'), { timeout: 5000 }).toBe(0);
+  await setClipboard(first.app, FIXTURE_WITH_AWS_KEY);
+  await expect(first.pill.locator('.toast')).toBeVisible({ timeout: 2000 });
+  await first.pill.locator('.pill').click();
+  const row = first.pill.locator('.row').first();
+  const allow = row.getByRole('button', { name: 'Allow this' });
+
+  await allow.click();
+  await expect(row.getByRole('button', { name: 'Allow for good?' })).toBeVisible();
+  expect((await clipboardText(first.app)) === FIXTURE_WITH_AWS_KEY).toBe(true);
+  await row.getByRole('button', { name: 'Allow for good?' }).click();
+
+  await expect(row).toContainText('Allowed');
+  await expect(row.getByRole('button', { name: 'Clean clipboard' })).toBeHidden();
+  await expect(first.pill.locator('.toast')).toBeHidden();
+  expect((await clipboardText(first.app)) === FIXTURE_WITH_AWS_KEY).toBe(true);
+  await expect.poll(() => coreCounter('allowlistAdds'), { timeout: 3000 }).toBe(1);
+  const allowlist = readFileSync(join(data(), 'allowlist.json'), 'utf8');
+  expect(allowlist.includes(AWS_FIXTURE_KEY)).toBe(false);
+  await first.app.close();
+  running = null;
+
+  // The same text again, in a new app and a new core: nothing to report.
+  const second = await launch();
+  await expect(status(second.pill)).toContainText('Protected', { timeout: 15_000 });
+  await setClipboard(second.app, 'warm up');
+  await expect.poll(() => coreCounter('checks'), { timeout: 5000 }).toBe(1);
+  await setClipboard(second.app, FIXTURE_WITH_AWS_KEY);
+  await expect.poll(() => coreCounter('checks'), { timeout: 5000 }).toBe(2);
+  expect(await coreCounter('allowlisted')).toBe(1);
+  await expect(second.pill.locator('.toast')).toBeHidden();
+  await second.pill.locator('.pill').click();
+  await expect(second.pill.locator('.row')).toHaveCount(0);
+});
+
 test('Clean also works on what the policy only warns about', async () => {
   const { app, pill } = await launch();
   await expect(status(pill)).toContainText('Protected', { timeout: 15_000 });

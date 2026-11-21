@@ -20,6 +20,7 @@ const api: TintedApi = {
   clean: () => ipcRenderer.send(Channel.clean),
   keep: () => ipcRenderer.send(Channel.keep),
   undo: () => ipcRenderer.send(Channel.undo),
+  allow: (rowId) => ipcRenderer.send(Channel.allow, rowId),
   onSnapshot: (listener) => subscribe<Snapshot>(Channel.snapshot, listener),
   onEdge: (listener) => subscribe<EdgeCommand>(Channel.edge, listener),
 };

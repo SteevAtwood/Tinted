@@ -197,6 +197,15 @@ function start(): void {
       void sensor.restore();
     }
   });
+  const ROW_ID = /^row-\d{1,9}$/;
+  ipcMain.on(Channel.allow, (event, rowId: unknown) => {
+    if (trusted(event) && typeof rowId === 'string' && ROW_ID.test(rowId)) {
+      const fingerprint = controller.fingerprintOf(rowId);
+      if (fingerprint !== null) {
+        void sensor.allow(fingerprint);
+      }
+    }
+  });
   ipcMain.on(Channel.dragEnd, (event) => {
     if (trusted(event)) {
       pill.dragEnd();

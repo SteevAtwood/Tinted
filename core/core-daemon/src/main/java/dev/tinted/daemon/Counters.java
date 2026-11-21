@@ -21,7 +21,8 @@ final class Counters {
       long busy,
       long tooLarge,
       long auditFailures,
-      long droppedSubscribers) {}
+      long droppedSubscribers,
+      long allowlistAdds) {}
 
   final LongAdder checks = new LongAdder();
   final LongAdder scans = new LongAdder();
@@ -32,6 +33,7 @@ final class Counters {
   final LongAdder tooLarge = new LongAdder();
   final LongAdder auditFailures = new LongAdder();
   final LongAdder droppedSubscribers = new LongAdder();
+  final LongAdder allowlistAdds = new LongAdder();
   private final LongAdder allow = new LongAdder();
   private final LongAdder warn = new LongAdder();
   private final LongAdder redact = new LongAdder();
@@ -66,6 +68,7 @@ final class Counters {
         busy.sum(),
         tooLarge.sum(),
         auditFailures.sum(),
-        droppedSubscribers.sum());
+        droppedSubscribers.sum(),
+        allowlistAdds.sum());
   }
 }

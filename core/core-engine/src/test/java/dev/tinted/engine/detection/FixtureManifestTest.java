@@ -30,9 +30,12 @@ class FixtureManifestTest {
   private static final DetectionPipeline PIPELINE =
       new DetectionPipeline(RuleSet.bundled(), new Fingerprinter(new byte[32]));
 
-  record Expected(String ruleId, int line, int length) {}
+  /** {@code length} is optional: an adversarial case may only say which rule spoke up. */
+  record Expected(String ruleId, int line, Integer length) {}
 
-  record Case(String file, String rule, String label, List<Expected> expect) {}
+  /** {@code status} and {@code note} belong to adversarial cases: caught or missed, and why. */
+  record Case(
+      String file, String rule, String label, List<Expected> expect, String status, String note) {}
 
   record Manifest(int version, List<Case> cases) {}
 
@@ -66,9 +69,42 @@ class FixtureManifestTest {
     List<Expected> actual =
         PIPELINE.scan(text).stream()
             .map(f -> new Expected(f.ruleId(), lineOf(text, f.start()), f.length()))
+            .map(f -> withoutLengthWhenNotExpected(f, c.expect()))
             .toList();
 
     assertThat(actual).containsExactlyInAnyOrderElementsOf(c.expect());
+  }
+
+  private static Expected withoutLengthWhenNotExpected(Expected actual, List<Expected> expected) {
+    boolean lengthGiven =
+        expected.stream()
+            .anyMatch(
+                e ->
+                    e.ruleId().equals(actual.ruleId())
+                        && e.line() == actual.line()
+                        && e.length() != null);
+    return lengthGiven ? actual : new Expected(actual.ruleId(), actual.line(), null);
+  }
+
+  /**
+   * The status is a promise to the reader of docs/threat-model.md. A rule change that starts
+   * catching a case, or stops, has to update it, so a stale table cannot ship.
+   */
+  @Test
+  void everyAdversarialCaseHasTheStatusItRecords() throws IOException {
+    List<Case> adversarial =
+        manifest().cases().stream().filter(c -> c.label().equals("ADV")).toList();
+
+    assertThat(adversarial).hasSizeGreaterThanOrEqualTo(10);
+    for (Case c : adversarial) {
+      assertThat(c.status()).as("%s has a status", c.file()).isIn("caught", "missed");
+      assertThat(c.note()).as("%s says why", c.file()).isNotBlank();
+      String text = read(c.file());
+      boolean caught =
+          PIPELINE.scan(text).stream()
+              .anyMatch(f -> f.ruleId().equals(c.rule()) && f.length() >= 20);
+      assertThat(caught ? "caught" : "missed").as("status of %s", c.file()).isEqualTo(c.status());
+    }
   }
 
   @Test
@@ -114,9 +150,13 @@ class FixtureManifestTest {
     }
   }
 
+  /** Adversarial values hide the marker on purpose, so their status test stands in for this one. */
   @Test
   void everyDetectedFixtureValueCarriesTheFakeMarker() throws IOException {
     for (Case c : manifest().cases()) {
+      if (c.label().equals("ADV")) {
+        continue;
+      }
       String text = read(c.file());
       for (Finding finding : PIPELINE.scan(text)) {
         String value = text.substring(finding.start(), finding.end());

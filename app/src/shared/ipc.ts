@@ -14,6 +14,7 @@ export const Channel = {
   clean: 'tinted:clean',
   keep: 'tinted:keep',
   undo: 'tinted:undo',
+  allow: 'tinted:allow',
 } as const;
 
 /** Why the core could not help. */
@@ -41,6 +42,8 @@ export interface FeedRow {
   placeholder: string | null;
   canClean: boolean;
   canUndo: boolean;
+  /** The user allowed this secret, so the core will not report it again. */
+  allowed: boolean;
 }
 
 export type RowStatus = 'found' | 'cleaned' | 'autoCleaned';
@@ -93,6 +96,8 @@ export interface TintedApi {
   clean(): void;
   keep(): void;
   undo(): void;
+  /** Allow the secret of this row from now on. The renderer names the row, main knows the secret. */
+  allow(rowId: string): void;
   onSnapshot(listener: (snapshot: Snapshot) => void): () => void;
   onEdge(listener: (command: EdgeCommand) => void): () => void;
 }

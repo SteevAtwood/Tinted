@@ -8,6 +8,7 @@ import dev.tinted.engine.model.Decision;
 import dev.tinted.engine.model.Finding;
 import dev.tinted.engine.model.GuardInput;
 import dev.tinted.engine.policy.Policy;
+import dev.tinted.engine.policy.RuntimeAllowlist;
 import dev.tinted.engine.redaction.Fingerprinter;
 import dev.tinted.engine.redaction.Redactor;
 import java.nio.charset.StandardCharsets;
@@ -34,12 +35,23 @@ public final class DefaultGuardEngine implements GuardEngine {
 
   private final DetectionPipeline pipeline;
   private final Policy policy;
+  private final RuntimeAllowlist runtimeAllowlist;
   private final Fingerprinter fingerprinter;
 
   public DefaultGuardEngine(RuleSet rules, Policy policy, byte[] salt) {
+    this(rules, policy, new RuntimeAllowlist(), salt);
+  }
+
+  /**
+   * @param runtimeAllowlist fingerprints allowed while running, on top of the policy's own list.
+   *     The engine reads it on every scan, so an addition applies to the next check.
+   */
+  public DefaultGuardEngine(
+      RuleSet rules, Policy policy, RuntimeAllowlist runtimeAllowlist, byte[] salt) {
     this.fingerprinter = new Fingerprinter(salt);
     this.pipeline = new DetectionPipeline(rules, fingerprinter);
     this.policy = policy;
+    this.runtimeAllowlist = runtimeAllowlist;
   }
 
   @Override
@@ -62,13 +74,34 @@ public final class DefaultGuardEngine implements GuardEngine {
     for (Finding finding : pipeline.scan(text)) {
       ScanInterruptedException.throwIfInterrupted();
       String secret = text.substring(finding.start(), finding.end());
-      if (policy.allowlisted(finding, secret)) {
+      if (policy.allowlistedByRuleOrRegex(finding, secret)) {
         allowlisted++;
       } else {
         scored.add(new Scored(finding, policy.actionFor(finding)));
       }
     }
-    List<Scored> resolved = resolveOverlaps(scored, text);
+    List<Scored> resolved = new ArrayList<>();
+    for (Scored group : resolveOverlaps(scored, text)) {
+      // A merge can widen a span, and the widened span gets its own fingerprint: that is the one
+      // the user sees, cleans, and allows. So fingerprints are checked on what the merge produced.
+      if (allowedFingerprint(group.finding().fingerprint())) {
+        allowlisted++;
+        continue;
+      }
+      // Else one member of the group may be allowed, say a key the user accepted that now sits
+      // inside a password literal. That member goes, and what is left merges again on its own.
+      List<Scored> members =
+          scored.stream().filter(s -> overlaps(s.finding(), group.finding())).toList();
+      List<Scored> kept =
+          members.stream().filter(s -> !allowedFingerprint(s.finding().fingerprint())).toList();
+      if (kept.size() == members.size()) {
+        resolved.add(group);
+      } else {
+        allowlisted += members.size() - kept.size();
+        resolved.addAll(resolveOverlaps(kept, text));
+      }
+    }
+    resolved.sort(Comparator.comparingInt(s -> s.finding().start()));
 
     Action strongest =
         resolved.stream().map(Scored::action).max(Comparator.naturalOrder()).orElse(Action.ALLOW);
@@ -94,6 +127,14 @@ public final class DefaultGuardEngine implements GuardEngine {
         policy.id(),
         System.nanoTime() - started,
         allowlisted);
+  }
+
+  private boolean allowedFingerprint(String fingerprint) {
+    return policy.allowlistedFingerprint(fingerprint) || runtimeAllowlist.contains(fingerprint);
+  }
+
+  private static boolean overlaps(Finding a, Finding b) {
+    return a.start() < b.end() && b.start() < a.end();
   }
 
   private void checkSize(String text) {

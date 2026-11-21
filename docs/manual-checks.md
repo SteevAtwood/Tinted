@@ -4,6 +4,14 @@ What tests cannot prove, because it depends on macOS and on what a person sees. 
 
 Run the app with `cd app && mise exec -- npm run dev`, after building the daemon jar.
 
+## Phase 6
+
+| # | Check | Expected | Result |
+| --- | --- | --- | --- |
+| 1 | Copy the sample from Phase 5, open the panel, press `Allow this` on the key's row | The button turns into `Allow for good?` and nothing changes yet | not run |
+| 2 | Press `Allow for good?` | The row says `Allowed`, the toast goes, and the clipboard is unchanged | not run |
+| 3 | Quit the app, start it, copy the same sample again | No toast and no row for the key; the password still gets a row | not run |
+
 ## Phase 5
 
 | # | Check | Expected | Result |

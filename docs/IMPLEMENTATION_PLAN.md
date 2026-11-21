@@ -270,7 +270,11 @@ Semantics:
   concurrent scans than the bounded pool holds → `503` as well. The client's own request timeout has
   to be longer than this deadline. Measured on an 8-core Intel i9 with a cold JVM: 1 MiB of source
   takes 350 ms. 1 MiB of nothing but keys (41,000 of them) sits on the deadline and can still get
-  `503` until the JVM warms up.
+  `503` until the JVM warms up. Measured again warm under JMH (`docs/benchmarks.md`): the cost
+  follows which keywords occur, not how many secrets, and that 350 ms text hit none. 1 MiB of code
+  with one `AWS_ACCESS_KEY_ID=` line, which switches on three rules, takes about 1.24 s, on the
+  deadline, and ordinary words such as `password` or `token` land in the same range. **Open:** raise the slope to 2 ms
+  per 1024 chars, or accept `503` on texts near the limit.
 - Requests run on platform threads. Java 21 pins a virtual thread blocked inside `synchronized`, and
   the JDK server reads requests that way, so as many half-sent requests as there are cores would stop
   the server before any token check (measured: 18 connections on 16 logical cores). A silent or
@@ -283,10 +287,11 @@ Semantics:
 | Method | Path | Body / Response |
 |---|---|---|
 | `GET` | `/v1/health` | `{ "status": "ok", "version": "...", "mode": "ON" }` |
-| `GET` | `/v1/status` | mode, version, policyId, ruleCount, maxInputBytes, counters since start |
+| `GET` | `/v1/status` | mode, version, policyId, ruleCount, maxInputBytes, allowlistSize, counters since start |
 | `GET` | `/v1/rules` | `{ "rules": [{ "id": "...", "name": "..." }] }`, the short names the feed shows |
 | `POST` | `/v1/mode` | `{ "mode": "ON" \| "OFF" }` → new status |
 | `POST` | `/v1/check` | `{ "text": "...", "source": "CLIPBOARD" }` → `Decision` JSON (redactedText included only for REDACT) |
+| `POST` | `/v1/allowlist` | `{ "fingerprint": "<16 hex>" }` → `{ "added": bool, "size": n }`. Kept in `allowlist.json`, honored from the next check on. The Allow this button uses it |
 | `POST` | `/v1/redact` | `{ "text": "...", "source": "CLIPBOARD" }` → same shape as `/v1/check`, with everything above `ALLOW` replaced. The Clean button uses it. Works in any mode, and adds no event |
 | `GET` | `/v1/events` | SSE stream of `AuditEvent` (metadata only); at most 8 subscribers, then `503` |
 | `POST` | `/v1/shutdown` | `202`, then a graceful stop (used by Electron on quit) |
@@ -350,8 +355,9 @@ Respect `prefers-reduced-motion`. Group repeated identical findings (same finger
 - Skip if text is empty, larger than `maxInputBytes` (from `/v1/status`), or equal to the text
   Tinted itself just wrote (track hash of own writes).
 - On `REDACT`: show feed row `"AWS access key ×1 · clipboard"` with buttons
-  **[Clean clipboard]** **[Keep]** **[Allow this one]** (adds fingerprint to allowlist via
-  future endpoint — Phase 6). Setting `autoClean: true`, off by default, cleans without asking.
+  **[Clean clipboard]** **[Keep]** **[Allow this]** (adds the fingerprint to the runtime allowlist
+  through `POST /v1/allowlist`; two clicks, since it is for good). Setting `autoClean: true`, off by
+  default, cleans without asking.
 - On `WARN`: feed row with **[Clean clipboard]** and **[Keep]**. `autoClean` leaves these alone.
 - Clean re-reads the clipboard and goes ahead only if it still holds the checked text, so newer
   content is never overwritten. It calls `/v1/redact`, which replaces everything above `ALLOW`, then
@@ -519,7 +525,7 @@ AC
 
 ---
 
-## 11. Threat model & limitations (to be expanded in `docs/threat-model.md`)
+## 11. Threat model & limitations (the full account is `docs/threat-model.md`)
 
 Protects against: accidental copy-paste of secrets into any AI tool by the user.
 
