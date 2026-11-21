@@ -85,6 +85,8 @@ class EvalTest {
     assertThat(aws.get("fp").asInt()).isEqualTo(1);
     assertThat(aws.get("precision").asDouble()).isEqualTo(0.5);
     assertThat(aws.get("recall").asDouble()).isEqualTo(0.5);
+    assertThat(aws.get("tpFiles").asInt()).isEqualTo(2);
+    assertThat(aws.get("fpFiles").asInt()).isEqualTo(1);
     assertThat(report.get("rules").get("github-pat").get("precision").isNull()).isTrue();
     assertThat(report.get("falsePositiveFiles").asInt()).isEqualTo(2);
     assertThat(report.get("noisyFalsePositiveFiles").asInt()).isEqualTo(1);
@@ -109,7 +111,8 @@ class EvalTest {
     assertThat(aws).isPositive();
     assertThat(github).isGreaterThan(aws);
     assertThat(lines.get(aws)).contains("| 0.50 |", "| 0.50 |", "2 TP, 1 FP");
-    assertThat(lines.get(github)).contains("| n/a |");
+    // github-pat has one benign file and no findings at all, so these are files, not findings.
+    assertThat(lines.get(github)).contains("| n/a |", "0 TP, 1 FP");
     assertThat(stdout()).contains("5 cases", "1 of 2 false-positive files produced findings");
     assertThat(stdout())
         .doesNotContain("| aws-access-key-id | 0.50 | 0.50 | 1 | 1 | 1 | 2 TP, 1 FP |\n| aws");

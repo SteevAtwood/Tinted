@@ -42,8 +42,12 @@ final class Eval {
 
   record Manifest(int version, List<Case> cases) {}
 
-  /** Per-rule counts. Rates are null, printed as n/a, when nothing could be counted. */
-  record RuleReport(int tp, int fp, int fn, Double precision, Double recall, int cases) {}
+  /**
+   * Per-rule counts. Rates are null, printed as n/a, when nothing could be counted. {@code tpFiles}
+   * and {@code fpFiles} say how big the corpus behind the rates is, in fixture files.
+   */
+  record RuleReport(
+      int tp, int fp, int fn, Double precision, Double recall, int tpFiles, int fpFiles) {}
 
   record Adversarial(int caught, int missed) {}
 
@@ -79,7 +83,7 @@ final class Eval {
     DetectionPipeline pipeline = new DetectionPipeline(rules, new Fingerprinter(new byte[32]));
 
     Map<String, int[]> counts = new TreeMap<>();
-    Map<String, Integer> casesPerRule = new TreeMap<>();
+    Map<String, int[]> filesPerRule = new TreeMap<>();
     int fpFiles = 0;
     int noisyFpFiles = 0;
     int fpFindings = 0;
@@ -103,7 +107,8 @@ final class Eval {
         }
         continue;
       }
-      casesPerRule.merge(c.rule(), 1, Integer::sum);
+      int[] files = filesPerRule.computeIfAbsent(c.rule(), k -> new int[2]);
+      files[c.label().equals("FP") ? 1 : 0]++;
       List<Expected> unmatched = new ArrayList<>(c.expect());
       for (Finding finding : findings) {
         Expected match =
@@ -130,11 +135,12 @@ final class Eval {
       throw new StatusException(String.join("\n", wrongStatus));
     }
     Map<String, RuleReport> perRule = new TreeMap<>();
-    for (String ruleId : casesPerRule.keySet()) {
+    for (String ruleId : filesPerRule.keySet()) {
       counts.computeIfAbsent(ruleId, k -> new int[3]);
     }
     for (Map.Entry<String, int[]> entry : counts.entrySet()) {
       int[] n = entry.getValue();
+      int[] files = filesPerRule.getOrDefault(entry.getKey(), new int[2]);
       perRule.put(
           entry.getKey(),
           new RuleReport(
@@ -143,7 +149,8 @@ final class Eval {
               n[2],
               rate(n[0], n[0] + n[1]),
               rate(n[0], n[0] + n[2]),
-              casesPerRule.getOrDefault(entry.getKey(), 0)));
+              files[0],
+              files[1]));
     }
     return new Report(
         manifest.cases().size(),
@@ -182,7 +189,7 @@ final class Eval {
     out.printf(
         "%d cases, %d rules in the set, %d with fixtures.%n%n",
         report.cases(), report.rulesInSet(), report.rules().size());
-    out.println("| Rule | Precision | Recall | TP | FP | FN | Corpus |");
+    out.println("| Rule | Precision | Recall | TP | FP | FN | Fixture files |");
     out.println("| --- | --- | --- | --- | --- | --- | --- |");
     for (Map.Entry<String, RuleReport> entry : report.rules().entrySet()) {
       RuleReport r = entry.getValue();
@@ -194,8 +201,8 @@ final class Eval {
           r.tp(),
           r.fp(),
           r.fn(),
-          r.tp() + r.fn(),
-          r.fp());
+          r.tpFiles(),
+          r.fpFiles());
     }
     out.printf(
         "%n%d of %d false-positive files produced findings, %d findings in all.%n",
