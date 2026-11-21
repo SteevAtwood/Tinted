@@ -12,6 +12,7 @@ import java.io.ByteArrayInputStream;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -478,6 +479,35 @@ class CheckEndpointIT {
     try (TestDaemon restarted = TestDaemon.real(dir)) {
       assertThat(json(restarted.check("key=" + AWS_KEY)).get("findings")).isEmpty();
       assertThat(json(restarted.get("/v1/status")).get("allowlistSize").asInt()).isEqualTo(1);
+    }
+  }
+
+  @Test
+  void anAllowlistThatCannotBeSavedAllowsNothingAndSays500() throws Exception {
+    // A directory in the file's place: the daemon starts, ignores it, and cannot replace it.
+    Files.createDirectories(dir.resolve("data").resolve(AllowlistFile.NAME));
+    try (TestDaemon daemon = TestDaemon.real(dir)) {
+      String fingerprint =
+          json(daemon.check("key=" + AWS_KEY)).get("findings").get(0).get("fingerprint").asText();
+
+      HttpResponse<String> response =
+          daemon.post("/v1/allowlist", "{\"fingerprint\":\"" + fingerprint + "\"}");
+
+      assertThat(response.statusCode()).isEqualTo(500);
+      assertThat(json(daemon.get("/v1/status")).get("allowlistSize").asInt()).isZero();
+      assertThat(daemon.counter("allowlistAdds")).isZero();
+      assertThat(json(daemon.check("key=" + AWS_KEY)).get("findings")).hasSize(1);
+    }
+  }
+
+  @Test
+  void allowingTheSameFingerprintTwiceCountsOnce() throws Exception {
+    try (TestDaemon daemon = TestDaemon.real(dir)) {
+      String body = "{\"fingerprint\":\"0123456789abcdef\"}";
+      daemon.post("/v1/allowlist", body);
+      daemon.post("/v1/allowlist", body);
+
+      assertThat(daemon.counter("allowlistAdds")).isEqualTo(1);
     }
   }
 

@@ -19,6 +19,7 @@ import java.nio.file.StandardOpenOption;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Properties;
 import java.util.Set;
@@ -74,6 +75,7 @@ public final class Daemon {
   private final Path dataDir;
   private final RuntimeAllowlist allowlist;
   private final AllowlistFile allowlistFile;
+  private final Object allowLock = new Object();
   private final FileChannel lockChannel;
   private final FileLock lock;
   private final AuditLog audit;
@@ -183,13 +185,23 @@ public final class Daemon {
     }
   }
 
-  /** Applies to the next check at once, and to every later start through the file. */
+  /**
+   * Applies to the next check at once, and to every later start through the file. The file is
+   * written first: a fingerprint the daemon honors but the file lost would come back as a finding
+   * after a restart, while the app still believed it allowed. Serialized, so two adds at once
+   * cannot write a file that lacks one of them.
+   */
   private boolean allow(String fingerprint) throws IOException {
-    boolean added = allowlist.add(fingerprint);
-    if (added) {
-      allowlistFile.save(allowlist);
+    synchronized (allowLock) {
+      if (allowlist.contains(fingerprint)) {
+        return false;
+      }
+      Set<String> next = new HashSet<>(allowlist.snapshot());
+      next.add(fingerprint);
+      allowlistFile.save(next);
+      allowlist.add(fingerprint);
+      return true;
     }
-    return added;
   }
 
   private static String newToken() {

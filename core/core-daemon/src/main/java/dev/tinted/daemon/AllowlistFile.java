@@ -43,7 +43,8 @@ final class AllowlistFile {
       }
       Contents contents = Json.MAPPER.readValue(Files.readAllBytes(file), Contents.class);
       int ignored = 0;
-      for (String fingerprint : contents.fingerprints()) {
+      for (String fingerprint :
+          contents.fingerprints() == null ? List.<String>of() : contents.fingerprints()) {
         if (isFingerprint(fingerprint)) {
           allowlist.add(fingerprint);
         } else {
@@ -62,10 +63,10 @@ final class AllowlistFile {
   }
 
   /** Writes the whole set. Sorted, so two daemons with the same choices write the same bytes. */
-  void save(RuntimeAllowlist allowlist) throws IOException {
+  void save(Set<String> fingerprints) throws IOException {
     lock.lock();
     try {
-      Set<String> sorted = new TreeSet<>(allowlist.snapshot());
+      Set<String> sorted = new TreeSet<>(fingerprints);
       Path dir = file.getParent();
       Path temp = Files.createTempFile(dir, ".allowlist", ".tmp", PrivateFiles.fileAttributes(dir));
       try {

@@ -2,7 +2,6 @@ package dev.tinted.daemon;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import dev.tinted.engine.policy.RuntimeAllowlist;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -25,7 +24,7 @@ class AllowlistFileTest {
   void savesAndLoadsFingerprintsInAPrivateSortedFile() throws Exception {
     AllowlistFile file = new AllowlistFile(dir);
 
-    file.save(new RuntimeAllowlist(Set.of(FP_B, FP_A)));
+    file.save(Set.of(FP_B, FP_A));
 
     assertThat(file.load().snapshot()).containsExactlyInAnyOrder(FP_A, FP_B);
     assertThat(Files.getPosixFilePermissions(dir.resolve("allowlist.json")))
@@ -45,6 +44,15 @@ class AllowlistFileTest {
         "{\"version\":1,\"fingerprints\":[\"" + FP_A + "\",\"AKIATINTEDFAKE234567\",\"short\"]}");
 
     assertThat(new AllowlistFile(dir).load().snapshot()).containsExactly(FP_A);
+  }
+
+  @Test
+  void aFileWithoutTheListLoadsAsEmptyInsteadOfStoppingTheDaemon() throws Exception {
+    Files.writeString(dir.resolve("allowlist.json"), "{\"version\":1}");
+    assertThat(new AllowlistFile(dir).load().size()).isZero();
+
+    Files.writeString(dir.resolve("allowlist.json"), "{\"version\":1,\"fingerprints\":null}");
+    assertThat(new AllowlistFile(dir).load().size()).isZero();
   }
 
   @Test

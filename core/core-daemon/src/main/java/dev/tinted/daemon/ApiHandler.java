@@ -246,8 +246,17 @@ final class ApiHandler implements HttpHandler {
     if (!AllowlistFile.isFingerprint(request.fingerprint())) {
       throw new ApiError.Failure(ApiError.BAD_REQUEST);
     }
-    boolean added = allowing.allow(request.fingerprint());
-    counters.allowlistAdds.increment();
+    boolean added;
+    try {
+      added = allowing.allow(request.fingerprint());
+    } catch (IOException e) {
+      // The file could not be written, so nothing was allowed. The app keeps offering the button.
+      LOG.log(System.Logger.Level.WARNING, "cannot save the allowlist: " + e.getClass().getName());
+      throw new ApiError.Failure(ApiError.INTERNAL);
+    }
+    if (added) {
+      counters.allowlistAdds.increment();
+    }
     sendJson(exchange, 200, new AllowlistResponse(added, info.allowlistSize().getAsInt()));
   }
 
