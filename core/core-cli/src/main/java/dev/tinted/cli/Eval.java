@@ -107,8 +107,13 @@ final class Eval {
         }
         continue;
       }
-      int[] files = filesPerRule.computeIfAbsent(c.rule(), k -> new int[2]);
-      files[c.label().equals("FP") ? 1 : 0]++;
+      if (c.label().equals("FP")) {
+        filesPerRule.computeIfAbsent(c.rule(), k -> new int[2])[1]++;
+      } else {
+        for (String ruleId : c.expect().stream().map(Expected::ruleId).distinct().toList()) {
+          filesPerRule.computeIfAbsent(ruleId, k -> new int[2])[0]++;
+        }
+      }
       List<Expected> unmatched = new ArrayList<>(c.expect());
       for (Finding finding : findings) {
         Expected match =
