@@ -505,6 +505,15 @@ Tasks
   (right-click → Open). Signing/notarization steps documented but not automated.
 - Clean-machine install test checklist in `docs/`.
 
+As built: the runtime holds three modules (`java.base`, `jdk.httpserver`, `java.logging`), 33 MB;
+`jdeps` also names `java.desktop` and `java.sql`, which Jackson refers to for optional support and
+never loads here, and `app/scripts/checkJre.sh` proves the daemon runs on the result. Each dmg is
+built on a machine of its architecture: CI's Apple silicon runner makes the arm64 dmg and keeps it
+as an artifact, an Intel machine makes the x64 one. Right-click, Open no longer works on macOS 15
+and later; `docs/install.md` has the System Settings route. Fuses are flipped after packing and
+the binary signed ad hoc. The install steps and the clean-machine table are in
+`docs/release-checklist.md`.
+
 AC
 - Fresh macOS user account: install dmg, launch, pill turns blue, clipboard flow works,
   no system Java required.
