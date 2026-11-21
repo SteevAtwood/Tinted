@@ -37,6 +37,10 @@
     <jackson.version>2.22.4</jackson.version>
     <junit.version>5.14.4</junit.version>
     <assertj.version>3.27.7</assertj.version>
+    <jmh.version>1.37</jmh.version>
+    <!-- JMH's own dependencies, pinned to what jmh-parent 1.37 declares. -->
+    <jopt-simple.version>5.0.4</jopt-simple.version>
+    <commons-math3.version>3.6.1</commons-math3.version>
 
     <!-- Plugins and tools. Exact versions only. -->
     <maven-clean-plugin.version>3.5.0</maven-clean-plugin.version>
@@ -86,6 +90,26 @@
         <artifactId>assertj-core</artifactId>
         <version>${assertj.version}</version>
         <scope>test</scope>
+      </dependency>
+      <dependency>
+        <groupId>org.openjdk.jmh</groupId>
+        <artifactId>jmh-core</artifactId>
+        <version>${jmh.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>net.sf.jopt-simple</groupId>
+        <artifactId>jopt-simple</artifactId>
+        <version>${jopt-simple.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.commons</groupId>
+        <artifactId>commons-math3</artifactId>
+        <version>${commons-math3.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>dev.tinted</groupId>
+        <artifactId>core-daemon</artifactId>
+        <version>${project.version}</version>
       </dependency>
     </dependencies>
   </dependencyManagement>
