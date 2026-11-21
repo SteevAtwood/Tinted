@@ -111,9 +111,13 @@ export interface RowView {
   placeholder: string | null;
   canClean: boolean;
   canUndo: boolean;
+  canAllow: boolean;
 }
 
 function outcomeOf(row: FeedRow): string {
+  if (row.allowed) {
+    return t('row.allowed');
+  }
   switch (row.status) {
     case 'found':
       return t('row.warnOnly');
@@ -138,6 +142,8 @@ export function rowView(row: FeedRow, now: number): RowView {
     placeholder: row.status === 'cleaned' ? row.placeholder : null,
     canClean: row.canClean,
     canUndo: row.canUndo,
+    // Allowing is for a secret still being reported: not one already allowed, and not a block.
+    canAllow: row.canClean && !row.allowed && row.action !== 'BLOCK',
   };
 }
 

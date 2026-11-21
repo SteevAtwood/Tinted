@@ -45,12 +45,14 @@ function setup(options: { active?: boolean; autoClean?: boolean; up?: boolean } 
   const clipboard = new FakeClipboard();
   const check = vi.fn<(text: string) => Promise<CheckResult>>(() => Promise.resolve(CLEAN));
   const redact = vi.fn<(text: string) => Promise<CheckResult>>(() => Promise.resolve(REDACT));
+  const allow = vi.fn<(fingerprint: string) => Promise<boolean>>(() => Promise.resolve(true));
   const events = {
     onFindings: vi.fn(),
     onSettled: vi.fn(),
     onCleaned: vi.fn(),
     onUndone: vi.fn(),
     onUndoExpired: vi.fn(),
+    onAllowed: vi.fn(),
     onCheckFailed: vi.fn(),
     onReadFailing: vi.fn(),
   } satisfies SensorEvents;
@@ -62,14 +64,14 @@ function setup(options: { active?: boolean; autoClean?: boolean; up?: boolean } 
   };
   const sensor = new ClipboardSensor({
     clipboard,
-    client: () => (state.up ? { check, redact } : null),
+    client: () => (state.up ? { check, redact, allow } : null),
     isActive: () => state.active,
     maxInputBytes: () => state.limit,
     autoClean: () => state.autoClean,
     events,
   });
   sensor.start();
-  return { sensor, clipboard, check, redact, events, state };
+  return { sensor, clipboard, check, redact, allow, events, state };
 }
 
 const tick = (ms = 500) => vi.advanceTimersByTimeAsync(ms);
@@ -407,6 +409,70 @@ describe('clean', () => {
     await tick();
 
     expect(t.events.onFindings).toHaveBeenCalledTimes(2);
+    t.sensor.stop();
+  });
+});
+
+describe('allow', () => {
+  async function found() {
+    const t = setup();
+    t.check.mockResolvedValue(REDACT);
+    t.clipboard.text = TEXT;
+    await tick();
+    return t;
+  }
+
+  it('tells the core, leaves the clipboard, and stops offering to clean that secret', async () => {
+    const t = await found();
+
+    await t.sensor.allow(FINDING.fingerprint);
+    await t.sensor.clean();
+
+    expect(t.allow).toHaveBeenCalledWith(FINDING.fingerprint);
+    expect(t.clipboard.text).toBe(TEXT);
+    expect(t.redact).not.toHaveBeenCalled();
+    expect(t.events.onAllowed).toHaveBeenCalledWith(FINDING.fingerprint, []);
+    t.sensor.stop();
+  });
+
+  it('keeps the other secrets of the same text waiting', async () => {
+    const t = setup();
+    const other = { ruleId: 'github-pat', fingerprint: 'other' };
+    t.check.mockResolvedValue({
+      ...REDACT,
+      findings: [NEW_FINDING, { ...other, action: 'REDACT' }],
+    });
+    t.clipboard.text = TEXT;
+    await tick();
+
+    await t.sensor.allow(FINDING.fingerprint);
+
+    expect(t.events.onAllowed).toHaveBeenCalledWith(FINDING.fingerprint, [other]);
+    await t.sensor.clean();
+    expect(t.redact).toHaveBeenCalledTimes(1);
+    t.sensor.stop();
+  });
+
+  it('does not forget the secret when the core refuses, and shows the error', async () => {
+    const t = await found();
+    t.allow.mockRejectedValue(new CoreRequestError('/v1/allowlist', 'timeout', 'timed out', 503));
+
+    await t.sensor.allow(FINDING.fingerprint);
+
+    expect(t.events.onAllowed).not.toHaveBeenCalled();
+    expect(t.events.onCheckFailed).toHaveBeenCalledWith('timeout');
+    await t.sensor.clean();
+    expect(t.redact).toHaveBeenCalledTimes(1);
+    t.sensor.stop();
+  });
+
+  it('never sends the secret itself, only its fingerprint', async () => {
+    const t = await found();
+
+    await t.sensor.allow(FINDING.fingerprint);
+
+    const sent = JSON.stringify(t.allow.mock.calls);
+    expect(sent.includes(SECRET)).toBe(false);
     t.sensor.stop();
   });
 });

@@ -9,7 +9,13 @@ import { DEFAULT_SETTINGS, type Settings } from './settings';
 vi.mock('./log', () => ({ logEvent: vi.fn(), errorName: () => 'Error' }));
 
 const T0 = new Date(2026, 10, 1, 12, 0, 0).getTime();
-const STATUS: Status = { mode: 'ON', policyId: 'default', ruleCount: 218, maxInputBytes: 1048576 };
+const STATUS: Status = {
+  mode: 'ON',
+  policyId: 'default',
+  ruleCount: 218,
+  maxInputBytes: 1048576,
+  allowlistSize: 0,
+};
 const health = (mode: 'ON' | 'OFF'): Health => ({ mode, version: '1' });
 
 const EVENT: AuditEvent = {
@@ -361,6 +367,17 @@ describe('clipboard sensor', () => {
 
     t.controller.onCoreHealthy(t.client, health('ON'));
     expect(t.last()?.protection.kind).toBe('on');
+    t.controller.dispose();
+  });
+
+  it('looks a fingerprint up by row id, and only for rows it has', () => {
+    const t = setup();
+    t.controller.onCoreUp(t.client);
+    t.controller.sensorEvents.onFindings([NEW_FINDING]);
+    const rowId = t.last()?.feed[0]?.id ?? '';
+
+    expect(t.controller.fingerprintOf(rowId)).toBe(FINDING.fingerprint);
+    expect(t.controller.fingerprintOf('row-999')).toBeNull();
     t.controller.dispose();
   });
 

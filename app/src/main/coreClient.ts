@@ -33,6 +33,7 @@ export interface Status {
   policyId: string;
   ruleCount: number;
   maxInputBytes: number;
+  allowlistSize: number;
 }
 
 export interface CheckedFinding {
@@ -58,6 +59,8 @@ export interface CoreClient {
   check(text: string): Promise<CheckResult>;
   /** Replaces everything above ALLOW, because the user pressed Clean. */
   redact(text: string): Promise<CheckResult>;
+  /** Allows one secret by fingerprint from now on. Resolves false when it already was. */
+  allow(fingerprint: string): Promise<boolean>;
   shutdown(): Promise<void>;
   /** Resolves when the stream ends. Rejects when it breaks. Abort the signal to stop it. */
   streamEvents(signal: AbortSignal, onEvent: (event: AuditEvent) => void): Promise<void>;
@@ -79,15 +82,22 @@ function parseMode(value: unknown, endpoint: string): Mode {
 
 function parseStatus(value: unknown, endpoint: string): Status {
   const v = record(value, endpoint);
-  const { policyId, ruleCount, maxInputBytes } = v;
+  const { policyId, ruleCount, maxInputBytes, allowlistSize } = v;
   if (
     typeof policyId !== 'string' ||
     typeof ruleCount !== 'number' ||
-    typeof maxInputBytes !== 'number'
+    typeof maxInputBytes !== 'number' ||
+    typeof allowlistSize !== 'number'
   ) {
     throw new CoreRequestError(endpoint, 'timeout', 'unexpected status shape');
   }
-  return { mode: parseMode(v['mode'], endpoint), policyId, ruleCount, maxInputBytes };
+  return {
+    mode: parseMode(v['mode'], endpoint),
+    policyId,
+    ruleCount,
+    maxInputBytes,
+    allowlistSize,
+  };
 }
 
 function isAction(value: unknown): value is CheckResult['action'] {
@@ -253,6 +263,16 @@ export function createCoreClient(info: DaemonInfo): CoreClient {
     },
     async redact(text) {
       return parseCheckResult(await scan('/v1/redact', text), '/v1/redact');
+    },
+    async allow(fingerprint) {
+      const v = record(
+        await request('/v1/allowlist', { method: 'POST', body: JSON.stringify({ fingerprint }) }),
+        '/v1/allowlist',
+      );
+      if (typeof v['added'] !== 'boolean') {
+        throw new CoreRequestError('/v1/allowlist', 'timeout', 'unexpected allowlist shape');
+      }
+      return v['added'];
     },
     async setMode(mode) {
       const value = await request('/v1/mode', {

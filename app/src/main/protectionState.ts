@@ -44,7 +44,7 @@ export interface AuditEvent {
 
 interface Row extends Omit<
   FeedRow,
-  'ruleName' | 'status' | 'placeholder' | 'canClean' | 'canUndo'
+  'ruleName' | 'status' | 'placeholder' | 'canClean' | 'canUndo' | 'allowed'
 > {
   fingerprint: string;
   ruleId: string;
@@ -73,6 +73,8 @@ export interface AppState {
   pending: ClipboardFinding[];
   /** How each cleaned secret left the clipboard, by fingerprint. */
   cleaned: Record<string, 'manual' | 'auto'>;
+  /** Secrets the user allowed this session, by fingerprint. The core keeps them across restarts. */
+  allowed: Record<string, true>;
   /** What Undo would bring back, while it still can. */
   undoable: ClipboardFinding[];
   toast: Toast | null;
@@ -98,6 +100,7 @@ export type AppEvent =
     }
   | { type: 'clipboard-undone'; findings: ClipboardFinding[] }
   | { type: 'undo-expired' }
+  | { type: 'allowed'; fingerprint: string; remaining: ClipboardFinding[] }
   | { type: 'rules'; names: Record<string, string> }
   | { type: 'audit'; event: AuditEvent; at: number }
   | { type: 'reminder' }
@@ -121,6 +124,7 @@ export function initialState(mode: Mode, at: number): AppState {
     maxInputBytes: null,
     pending: [],
     cleaned: {},
+    allowed: {},
     undoable: [],
     toast: null,
     toastCount: 0,
@@ -317,6 +321,14 @@ export function transition(state: AppState, event: AppEvent): AppState {
       return applyCleaned(state, event.findings, event.remaining, event.auto, event.at);
     case 'clipboard-undone':
       return applyUndone(state, event.findings);
+    case 'allowed':
+      return {
+        ...state,
+        allowed: { ...state.allowed, [event.fingerprint]: true },
+        pending: event.remaining,
+        undoable: state.undoable.filter((finding) => finding.fingerprint !== event.fingerprint),
+        toast: event.remaining.length === 0 && state.toast?.kind === 'found' ? null : state.toast,
+      };
     case 'undo-expired':
       return { ...state, undoable: [], toast: state.toast?.kind === 'hidden' ? null : state.toast };
     case 'rules':
@@ -363,6 +375,7 @@ export function toSnapshot(state: AppState, hotkeyHint: string): Snapshot {
           current && state.pending.some((finding) => finding.fingerprint === row.fingerprint),
         canUndo:
           current && state.undoable.some((finding) => finding.fingerprint === row.fingerprint),
+        allowed: state.allowed[row.fingerprint] === true,
       };
     }),
     today: { day: state.today.day, hidden: state.today.hidden, warnings: state.today.warnings },

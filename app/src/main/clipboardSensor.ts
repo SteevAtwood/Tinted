@@ -33,6 +33,8 @@ export interface SensorEvents {
   /** @param findings everything back in the clipboard */
   onUndone(findings: ClipboardFinding[]): void;
   onUndoExpired(): void;
+  /** @param remaining what still waits in the clipboard after this one was allowed */
+  onAllowed(fingerprint: string, remaining: ClipboardFinding[]): void;
   onCheckFailed(reason: ErrorReason): void;
   /** The clipboard cannot be read, so "Protected" would be a lie until this turns false. */
   onReadFailing(failing: boolean): void;
@@ -41,7 +43,7 @@ export interface SensorEvents {
 export interface SensorDeps {
   clipboard: ClipboardPort;
   /** Null while the core is down. */
-  client(): Pick<CoreClient, 'check' | 'redact'> | null;
+  client(): Pick<CoreClient, 'check' | 'redact' | 'allow'> | null;
   /** False while paused, so a paused sensor reads nothing and sends nothing. */
   isActive(): boolean;
   maxInputBytes(): number | null;
@@ -252,6 +254,29 @@ export class ClipboardSensor {
     if (this.pending) {
       this.settle();
     }
+  }
+
+  /**
+   * The user allowed this secret for good. The core forgets it from the next check on, and the
+   * clipboard stays as it is. Other secrets in the same text still wait for a decision.
+   */
+  async allow(fingerprint: string): Promise<void> {
+    const client = this.deps.client();
+    if (!client) {
+      return;
+    }
+    try {
+      await client.allow(fingerprint);
+    } catch (error) {
+      logEvent('sensor_allow_failed', { error: errorName(error) });
+      this.deps.events.onCheckFailed(error instanceof CoreRequestError ? error.reason : 'offline');
+      return;
+    }
+    if (this.pending) {
+      const left = this.pending.findings.filter((finding) => finding.fingerprint !== fingerprint);
+      this.pending = left.length > 0 ? { ...this.pending, findings: left } : null;
+    }
+    this.deps.events.onAllowed(fingerprint, this.pending?.findings ?? []);
   }
 
   /** Replaces every secret in the clipboard, if it still holds what was checked. */

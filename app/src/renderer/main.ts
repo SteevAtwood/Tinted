@@ -4,7 +4,15 @@ import './styles/tokens.css';
 import './styles/pill.css';
 import { t } from '../shared/i18n';
 import type { Snapshot } from '../shared/ipc';
-import { announcement, footerToday, panelSubheader, pillView, rowView, toastView } from './view';
+import {
+  announcement,
+  footerToday,
+  panelSubheader,
+  pillView,
+  rowView,
+  toastView,
+  type RowView,
+} from './view';
 
 const DRAG_THRESHOLD_PX = 3;
 const CLOCK_REFRESH_MS = 30_000;
@@ -62,17 +70,33 @@ function actionButton(label: string, onClick: () => void): HTMLButtonElement {
   return button;
 }
 
-function rowActions(canClean: boolean, canUndo: boolean): HTMLElement {
+/** Allowing is for good, so it takes two clicks: the first turns the button into a question. */
+function allowButton(rowId: string): HTMLButtonElement {
+  const button = actionButton(t('action.allow'), () => {
+    if (button.dataset['confirm'] === '1') {
+      api.allow(rowId);
+    } else {
+      button.dataset['confirm'] = '1';
+      button.textContent = t('action.allowConfirm');
+    }
+  });
+  return button;
+}
+
+function rowActions(view: RowView): HTMLElement {
   const actions = document.createElement('div');
   actions.className = 'row-actions';
-  if (canClean) {
+  if (view.canClean) {
     actions.append(
       actionButton(t('action.clean'), () => api.clean()),
       actionButton(t('action.keep'), () => api.keep()),
     );
   }
-  if (canUndo) {
+  if (view.canUndo) {
     actions.append(actionButton(t('action.undo'), () => api.undo()));
+  }
+  if (view.canAllow) {
+    actions.append(allowButton(view.id));
   }
   return actions;
 }
@@ -144,8 +168,8 @@ function renderFeed(snapshot: Snapshot, now: number): void {
         outcome.append(placeholder);
       }
       item.append(first, outcome);
-      if (view.canClean || view.canUndo) {
-        item.append(rowActions(view.canClean, view.canUndo));
+      if (view.canClean || view.canUndo || view.canAllow) {
+        item.append(rowActions(view));
       }
       return item;
     }),
