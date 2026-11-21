@@ -230,9 +230,17 @@ export class AppController {
     onReadFailing: (failing) => this.dispatch({ type: 'clipboard-failing', failing }),
   };
 
-  /** The fingerprint behind a row, for Allow this. Null for a row the feed no longer has. */
+  /**
+   * The fingerprint behind a row, for Allow this. Null unless that secret is in the clipboard now
+   * and the policy does not block it, so a renderer cannot allow more than the panel offers.
+   */
   fingerprintOf(rowId: string): string | null {
-    return this.state.rows.find((row) => row.id === rowId)?.fingerprint ?? null;
+    const row = this.state.rows.find((r) => r.id === rowId);
+    if (!row || row.action === 'BLOCK') {
+      return null;
+    }
+    const pending = this.state.pending.some((finding) => finding.fingerprint === row.fingerprint);
+    return pending ? row.fingerprint : null;
   }
 
   setAutoClean(autoClean: boolean): void {

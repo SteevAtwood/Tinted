@@ -370,14 +370,22 @@ describe('clipboard sensor', () => {
     t.controller.dispose();
   });
 
-  it('looks a fingerprint up by row id, and only for rows it has', () => {
+  it('looks a fingerprint up by row id, only while that secret is pending and not blocked', () => {
     const t = setup();
     t.controller.onCoreUp(t.client);
     t.controller.sensorEvents.onFindings([NEW_FINDING]);
     const rowId = t.last()?.feed[0]?.id ?? '';
-
     expect(t.controller.fingerprintOf(rowId)).toBe(FINDING.fingerprint);
     expect(t.controller.fingerprintOf('row-999')).toBeNull();
+
+    t.controller.sensorEvents.onSettled();
+    expect(t.controller.fingerprintOf(rowId)).toBeNull();
+
+    t.controller.sensorEvents.onFindings([
+      { ...NEW_FINDING, fingerprint: 'fp-block', action: 'BLOCK' },
+    ]);
+    const blocked = t.last()?.feed[0]?.id ?? '';
+    expect(t.controller.fingerprintOf(blocked)).toBeNull();
     t.controller.dispose();
   });
 
