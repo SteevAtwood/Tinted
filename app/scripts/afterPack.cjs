@@ -15,7 +15,9 @@ module.exports = async function afterPack(context) {
     version: FuseVersion.V1,
     resetAdHocDarwinSignature: true,
     [FuseV1Options.RunAsNode]: false,
-    [FuseV1Options.EnableCookieEncryption]: true,
+    // Off: the app keeps no cookies (connect-src is none), and on macOS this fuse keys the store
+    // through the Keychain, where an ad hoc signature changes every build and could prompt.
+    [FuseV1Options.EnableCookieEncryption]: false,
     [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
     [FuseV1Options.EnableNodeCliInspectArguments]: false,
     [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true,

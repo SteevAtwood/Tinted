@@ -5,7 +5,6 @@
 appId: dev.tinted.app
 productName: Tinted
 copyright: Apache-2.0
-electronVersion: 44.9.3
 npmRebuild: false
 asar: true
 directories:
