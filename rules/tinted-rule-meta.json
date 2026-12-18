@@ -77,6 +77,9 @@
       "severity": "CRITICAL",
       "name": "GitLab token"
     },
+    "jwt-base64": {
+      "wholeMatch": true
+    },
     "linkedin-client-id": {
       "severity": "MEDIUM"
     },
@@ -85,6 +88,9 @@
     },
     "messagebird-client-id": {
       "severity": "MEDIUM"
+    },
+    "microsoft-teams-webhook": {
+      "wholeMatch": true
     },
     "new-relic-user-api-id": {
       "severity": "MEDIUM"

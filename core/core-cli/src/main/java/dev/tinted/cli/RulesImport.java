@@ -19,7 +19,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -92,7 +94,11 @@ final class RulesImport {
 
   private record Defaults(String category, Severity severity) {}
 
-  private record RuleMeta(String name, String category, Severity severity, List<String> keywords) {}
+  /**
+   * @param wholeMatch the secret is everything the regex matched, not its first capture group
+   */
+  private record RuleMeta(
+      String name, String category, Severity severity, List<String> keywords, Boolean wholeMatch) {}
 
   private record Curated(int version, List<Rule> rules) {}
 
@@ -192,12 +198,29 @@ final class RulesImport {
 
   private static Rule toRule(String id, JsonNode node, Meta meta, List<Allowlist> allowlists) {
     RuleMeta custom = meta.rules().get(id);
+    String regex = node.path("regex").asText();
+    int secretGroup = node.path("secretGroup").asInt(0);
+    if (custom != null && Boolean.TRUE.equals(custom.wholeMatch())) {
+      if (secretGroup != 0) {
+        throw new ImportException("rule " + id + " sets both wholeMatch and a secret group");
+      }
+      // One group around everything, so the engine needs no second meaning for group 0.
+      regex = "(" + regex + ")";
+      secretGroup = 1;
+    } else if (secretGroup == 0 && hasPartialGroup(regex)) {
+      throw new ImportException(
+          "rule "
+              + id
+              + " has a named or repeated capture group, so its first group is not the secret:"
+              + " set wholeMatch for it in "
+              + META);
+    }
     return new Rule(
         id,
         custom != null && custom.name() != null ? custom.name() : nameFromId(id),
         node.path("description").asText(),
-        node.path("regex").asText(),
-        node.path("secretGroup").asInt(0),
+        regex,
+        secretGroup,
         custom != null && custom.keywords() != null
             ? custom.keywords()
             : lowercase(strings(node.path("keywords"))),
@@ -210,6 +233,46 @@ final class RulesImport {
             : meta.defaults().severity(),
         "gitleaks",
         allowlists);
+  }
+
+  /**
+   * Upstream reports the whole match and only names a part of it as the secret, so a rule can leave
+   * group 0 while its first group is a label or one round of a repetition. Tinted replaces the
+   * group, and would leave the rest of such a secret in place. True when a capture group is named
+   * or directly repeated.
+   */
+  static boolean hasPartialGroup(String regex) {
+    Deque<Boolean> capturing = new ArrayDeque<>();
+    boolean inClass = false;
+    for (int i = 0; i < regex.length(); i++) {
+      char c = regex.charAt(i);
+      if (c == '\\') {
+        i++;
+      } else if (inClass) {
+        inClass = c != ']';
+      } else if (c == '[') {
+        inClass = true;
+        // A bracket right after the opening one, or after its negation, is a literal.
+        if (regex.startsWith("^", i + 1)) {
+          i++;
+        }
+        if (regex.startsWith("]", i + 1)) {
+          i++;
+        }
+      } else if (c == '(') {
+        boolean named = regex.startsWith("(?P<", i);
+        if (named) {
+          return true;
+        }
+        capturing.push(!regex.startsWith("(?", i));
+      } else if (c == ')' && !capturing.isEmpty() && capturing.pop()) {
+        char next = i + 1 < regex.length() ? regex.charAt(i + 1) : ' ';
+        if (next == '{' || next == '*' || next == '+') {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   private static Rule withInheritedAllowlists(
