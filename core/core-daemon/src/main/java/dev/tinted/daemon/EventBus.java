@@ -31,12 +31,18 @@ final class EventBus implements AuditSink, AutoCloseable {
     private Thread writer = Thread.currentThread();
     private boolean dropped;
 
-    /** A write blocked on a full socket only ends when the interrupt closes the channel. */
-    synchronized void drop() {
+    /**
+     * A write blocked on a full socket only ends when the interrupt closes the channel.
+     *
+     * @return false when it was dropped before: it stays in the set until its writer notices
+     */
+    synchronized boolean drop() {
+      boolean first = !dropped;
       dropped = true;
       if (writer != null) {
         writer.interrupt();
       }
+      return first;
     }
 
     synchronized boolean dropped() {
@@ -62,9 +68,8 @@ final class EventBus implements AuditSink, AutoCloseable {
   @Override
   public void append(AuditEvent event) {
     for (Subscriber subscriber : subscribers) {
-      if (!subscriber.queue.offer(event)) {
+      if (!subscriber.queue.offer(event) && subscriber.drop()) {
         counters.droppedSubscribers.increment();
-        subscriber.drop();
       }
     }
   }
