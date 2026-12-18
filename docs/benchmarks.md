@@ -70,7 +70,7 @@ java -jar core/core-cli/target/core-cli.jar eval fixtures/manifest.json
 
 A finding counts as a true positive when its rule and line match an expectation in `fixtures/manifest.json`, and its length when given. Any other finding is a false positive, any unmatched expectation a false negative. Adversarial files are scored by their recorded status alone.
 
-**Read this table for what it is.** The fixtures are hand-written: 41 true-positive files, 33 false-positive files, 14 adversarial. They cover 16 of the 218 rules. A 1.00 means the rule does what its own fixtures ask, which guards against regression. It says nothing about precision on real clipboards, where the misses are the shapes in the adversarial list and the secrets no rule knows. The other 202 rules are not evaluated.
+**Read this table for what it is.** The fixtures are hand-written: 45 true-positive files, 37 false-positive files, 14 adversarial. They cover 18 of the 218 rules. A 1.00 means the rule does what its own fixtures ask, which guards against regression. It says nothing about precision on real clipboards, where the misses are the shapes in the adversarial list and the secrets no rule knows. The other 200 rules are not evaluated.
 
 | Rule | Precision | Recall | TP | FP | FN | Fixture files |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -86,12 +86,14 @@ A finding counts as a true positive when its rule and line match an expectation 
 | github-fine-grained-pat | 1.00 | 1.00 | 2 | 0 | 0 | 2 TP, 2 FP |
 | github-pat | 1.00 | 1.00 | 3 | 0 | 0 | 3 TP, 2 FP |
 | jwt | 1.00 | 1.00 | 2 | 0 | 0 | 2 TP, 2 FP |
+| jwt-base64 | 1.00 | 1.00 | 2 | 0 | 0 | 2 TP, 2 FP |
+| microsoft-teams-webhook | 1.00 | 1.00 | 2 | 0 | 0 | 2 TP, 2 FP |
 | openai-api-key | 1.00 | 1.00 | 2 | 0 | 0 | 2 TP, 2 FP |
 | private-key | 1.00 | 1.00 | 3 | 0 | 0 | 3 TP, 2 FP |
 | slack-token | 1.00 | 1.00 | 2 | 0 | 0 | 2 TP, 2 FP |
 | stripe-access-token | 1.00 | 1.00 | 2 | 0 | 0 | 2 TP, 2 FP |
 
-0 of 33 false-positive files produced findings, 0 findings in all.
+0 of 37 false-positive files produced findings, 0 findings in all.
 adversarial: 2 caught, 12 missed.
 
 Rules used: `rules/tinted-rules.json` generated from gitleaks v8.30.1 at `83d9cd684c87d95d656c1458ef04895a7f1cbd8e` plus the 15 curated rules. No policy and no allowlist: `eval` runs the detection pipeline alone, so it scores the rules and not what a policy does with them.

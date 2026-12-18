@@ -138,6 +138,56 @@ class GuardEngineTest {
     assertThat(decision.allowlisted()).isEqualTo(1);
   }
 
+  /** Distinct fake keys, one per line, in the alphabet the AWS rule asks for. */
+  private static String manyKeys(int count) {
+    String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    StringBuilder text = new StringBuilder();
+    for (int i = 0; i < count; i++) {
+      text.append("id ")
+          .append("AKIATINTEDFAKE2345")
+          .append(alphabet.charAt(i / 32))
+          .append(alphabet.charAt(i % 32))
+          .append('\n');
+    }
+    return text.toString();
+  }
+
+  @Test
+  void oneAllowedFindingAmongManyDropsOnlyItself() {
+    RuntimeAllowlist allowed = new RuntimeAllowlist();
+    GuardEngine engine =
+        new DefaultGuardEngine(RuleSet.bundled(), PolicyLoader.bundled(), allowed, salt(1));
+    String text = manyKeys(300);
+    Decision before = check(engine, text);
+    assertThat(before.findings()).hasSize(300);
+    Finding chosen = before.findings().get(150);
+    String chosenKey = text.substring(chosen.start(), chosen.end());
+    allowed.add(chosen.fingerprint());
+
+    Decision after = check(engine, text);
+
+    assertThat(after.findings()).hasSize(299);
+    assertThat(after.findings()).extracting(Finding::start).doesNotContain(chosen.start());
+    assertThat(after.allowlisted()).isEqualTo(1);
+    assertThat(redacted(after)).contains(chosenKey).doesNotContain("AKIATINTEDFAKE2345AA");
+  }
+
+  @Test
+  void anAllowedMemberOfALateGroupIsFoundAfterManyEarlierGroups() {
+    RuntimeAllowlist allowed = new RuntimeAllowlist();
+    GuardEngine engine =
+        new DefaultGuardEngine(RuleSet.bundled(), PolicyLoader.bundled(), allowed, salt(1));
+    allowed.add(check(engine, AWS_KEY).findings().get(0).fingerprint());
+    String text = manyKeys(200) + MERGED + "\n" + manyKeys(5);
+
+    Decision decision = check(engine, text);
+
+    // The key inside the password literal is allowed, and the literal's own finding stays.
+    assertThat(decision.findings()).hasSize(206);
+    assertThat(decision.allowlisted()).isEqualTo(1);
+    assertThat(redacted(decision)).contains(MERGED);
+  }
+
   @Test
   void aPolicyFingerprintAlsoCoversAMergedFinding() {
     String widened = check(DEFAULT, MERGED).findings().get(0).fingerprint();

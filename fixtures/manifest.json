@@ -762,6 +762,78 @@
       "expect": []
     },
     {
+      "file": "true-positives/jwt-base64-log-line.txt",
+      "rule": "jwt-base64",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "jwt-base64",
+          "line": 1,
+          "length": 176
+        }
+      ]
+    },
+    {
+      "file": "true-positives/jwt-base64-configmap.yaml",
+      "rule": "jwt-base64",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "jwt-base64",
+          "line": 6,
+          "length": 232
+        }
+      ]
+    },
+    {
+      "file": "false-positives/jwt-base64-header-only.txt",
+      "rule": "jwt-base64",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "false-positives/jwt-base64-double-encoded-json.txt",
+      "rule": "jwt-base64",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "true-positives/microsoft-teams-webhook-curl.sh",
+      "rule": "microsoft-teams-webhook",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "microsoft-teams-webhook",
+          "line": 4,
+          "length": 207
+        }
+      ]
+    },
+    {
+      "file": "true-positives/microsoft-teams-webhook-ci.yaml",
+      "rule": "microsoft-teams-webhook",
+      "label": "TP",
+      "expect": [
+        {
+          "ruleId": "microsoft-teams-webhook",
+          "line": 3,
+          "length": 210
+        }
+      ]
+    },
+    {
+      "file": "false-positives/microsoft-teams-webhook-template.md",
+      "rule": "microsoft-teams-webhook",
+      "label": "FP",
+      "expect": []
+    },
+    {
+      "file": "false-positives/microsoft-teams-webhook-no-key.txt",
+      "rule": "microsoft-teams-webhook",
+      "label": "FP",
+      "expect": []
+    },
+    {
       "file": "adversarial/aws-access-key-id-base64.sh",
       "rule": "aws-access-key-id",
       "label": "ADV",

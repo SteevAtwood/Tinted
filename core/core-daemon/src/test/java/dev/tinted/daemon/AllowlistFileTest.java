@@ -56,6 +56,13 @@ class AllowlistFileTest {
   }
 
   @Test
+  void aFileHoldingJsonNullLoadsAsEmptyInsteadOfStoppingTheDaemon() throws Exception {
+    Files.writeString(dir.resolve("allowlist.json"), "null");
+
+    assertThat(new AllowlistFile(dir).load().size()).isZero();
+  }
+
+  @Test
   void recognizesAFingerprint() {
     assertThat(AllowlistFile.isFingerprint(FP_A)).isTrue();
     assertThat(AllowlistFile.isFingerprint("0123456789ABCDEF")).isFalse();

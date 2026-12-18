@@ -385,6 +385,42 @@ describe('clean', () => {
     t.sensor.stop();
   });
 
+  it('does not blame the core when the clipboard refuses the write, and looks again', async () => {
+    const t = await found();
+    t.clipboard.writeText = vi.fn(() => Promise.reject(new Error('denied')));
+
+    await t.sensor.clean();
+
+    expect(t.events.onCheckFailed).not.toHaveBeenCalled();
+    expect(t.events.onCleaned).not.toHaveBeenCalled();
+    expect(t.events.onSettled).toHaveBeenCalled();
+    // The secret is gone with the cleared clipboard, and a new copy of it is checked again.
+    expect(t.clipboard.text).toBe('');
+    t.clipboard.text = TEXT;
+    await tick();
+    expect(t.check).toHaveBeenCalledTimes(2);
+    t.sensor.stop();
+  });
+
+  it('survives a clipboard write that never answers', async () => {
+    const t = await found();
+    const realWrite = t.clipboard.writeText;
+    t.clipboard.writeText = vi.fn(() => new Promise<void>(() => undefined));
+
+    const cleaning = t.sensor.clean();
+    await tick(2500);
+    await cleaning;
+
+    expect(t.events.onCheckFailed).not.toHaveBeenCalled();
+    t.clipboard.writeText = realWrite;
+    t.clipboard.text = TEXT;
+    await tick();
+    expect(t.events.onFindings).toHaveBeenCalledTimes(2);
+    await t.sensor.clean();
+    expect(t.clipboard.text).toBe(CLEANED);
+    t.sensor.stop();
+  });
+
   it('keep leaves the text and stops offering to clean it', async () => {
     const t = await found();
 
@@ -610,6 +646,24 @@ describe('undo', () => {
 
     expect(t.events.onUndoExpired).toHaveBeenCalled();
     expect(t.clipboard.text).toBe(CLEANED);
+    t.sensor.stop();
+  });
+
+  it('does not bring the original back when the window closes during the read', async () => {
+    const t = await cleaned();
+    await tick(29_900);
+    const instant = t.clipboard.readText;
+    t.clipboard.readText = () =>
+      new Promise<string>((resolve) => setTimeout(() => resolve(t.clipboard.text), 400));
+
+    const restoring = t.sensor.restore();
+    await tick(600);
+    await restoring;
+    t.clipboard.readText = instant;
+
+    expect(t.clipboard.text).toBe(CLEANED);
+    expect(t.events.onUndone).not.toHaveBeenCalled();
+    expect(t.events.onUndoExpired).toHaveBeenCalledTimes(1);
     t.sensor.stop();
   });
 

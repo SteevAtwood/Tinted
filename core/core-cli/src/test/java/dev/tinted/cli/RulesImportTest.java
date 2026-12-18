@@ -82,6 +82,55 @@ class RulesImportTest {
   }
 
   @Test
+  void aRuleMarkedWholeMatchGetsOneGroupAroundItsRegex() throws IOException {
+    copyInputs();
+
+    RulesImport.run(dir);
+
+    try (InputStream in = Files.newInputStream(dir.resolve("tinted-rules.json"))) {
+      RuleSet rules = RuleSet.load(in);
+      for (String id : List.of("jwt-base64", "microsoft-teams-webhook")) {
+        assertThat(rules.rule(id).secretGroup()).as(id).isEqualTo(1);
+        assertThat(rules.rule(id).regex()).as(id).startsWith("(").endsWith(")");
+      }
+    }
+  }
+
+  @Test
+  void anUpstreamRuleWhoseFirstGroupIsNotTheSecretStopsTheImport() throws IOException {
+    copyInputs();
+    Path meta = dir.resolve("tinted-rule-meta.json");
+    String withoutMark =
+        Files.readString(meta)
+            .replace("\"jwt-base64\": {\n      \"wholeMatch\": true\n    },\n    ", "");
+    assertThat(withoutMark).doesNotContain("jwt-base64");
+    Files.writeString(meta, withoutMark);
+
+    assertThatThrownBy(() -> RulesImport.run(dir))
+        .isInstanceOf(RulesImport.ImportException.class)
+        .hasMessageContaining("jwt-base64")
+        .hasMessageContaining("wholeMatch");
+    assertThat(Files.exists(dir.resolve("tinted-rules.json"))).isFalse();
+  }
+
+  @Test
+  void aNamedOrRepeatedCaptureGroupIsPartial() {
+    assertThat(RulesImport.hasPartialGroup("id-(?P<kind>a|b)[0-9]{20}")).isTrue();
+    assertThat(RulesImport.hasPartialGroup("[a-z]{8}-([a-z]{4}-){3}[a-z]{12}")).isTrue();
+    assertThat(RulesImport.hasPartialGroup("key=([a-z0-9]+)+")).isTrue();
+    assertThat(RulesImport.hasPartialGroup("x([a-z]{2})*y")).isTrue();
+  }
+
+  @Test
+  void aPlainCaptureGroupIsNotPartial() {
+    assertThat(RulesImport.hasPartialGroup("(?i)token[:=]\\s*([a-z0-9]{32})")).isFalse();
+    assertThat(RulesImport.hasPartialGroup("(?:ab){3}([0-9]{10})?")).isFalse();
+    // Brackets and escapes only look like groups.
+    assertThat(RulesImport.hasPartialGroup("[()+]{3}\\(\\)+([a-f0-9]{8})")).isFalse();
+    assertThat(RulesImport.hasPartialGroup("[]()*]+[^])+]x")).isFalse();
+  }
+
+  @Test
   void namesFitTheUiAndReadWell() {
     assertThat(RulesImport.nameFromId("adafruit-api-key")).isEqualTo("Adafruit API key");
     assertThat(RulesImport.nameFromId("aws-amazon-bedrock-api-key-long-lived").length())

@@ -40,6 +40,7 @@ class RuleSetTest {
   @ValueSource(
       strings = {
         "{",
+        "null",
         "{\"version\":2,\"rules\":[]}",
         "{\"version\":1,\"rules\":[],\"CANARY_VALUE_IN_RULE_FILE\":1}",
         "{\"version\":1,\"rules\":[{\"id\":\"CANARY_VALUE_IN_RULE_FILE\"}]}",

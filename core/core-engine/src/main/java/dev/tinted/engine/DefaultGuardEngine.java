@@ -80,18 +80,42 @@ public final class DefaultGuardEngine implements GuardEngine {
         scored.add(new Scored(finding, policy.actionFor(finding)));
       }
     }
+    // Looking for an allowed member costs a pass over the findings a group covers. Most checks
+    // have no allowed finding at all, and then every group stands as it merged.
+    boolean anyAllowed =
+        scored.stream().anyMatch(s -> allowedFingerprint(s.finding().fingerprint()));
+    List<Scored> byStart = new ArrayList<>(anyAllowed ? scored : List.of());
+    byStart.sort(Comparator.comparingInt(s -> s.finding().start()));
+    int from = 0;
     List<Scored> resolved = new ArrayList<>();
     for (Scored group : resolveOverlaps(scored, text)) {
+      ScanInterruptedException.throwIfInterrupted();
       // A merge can widen a span, and the widened span gets its own fingerprint: that is the one
       // the user sees, cleans, and allows. So fingerprints are checked on what the merge produced.
       if (allowedFingerprint(group.finding().fingerprint())) {
         allowlisted++;
         continue;
       }
+      if (!anyAllowed) {
+        resolved.add(group);
+        continue;
+      }
       // Else one member of the group may be allowed, say a key the user accepted that now sits
       // inside a password literal. That member goes, and what is left merges again on its own.
-      List<Scored> members =
-          scored.stream().filter(s -> overlaps(s.finding(), group.finding())).toList();
+      // Groups come sorted by start, so a finding that ends before this one is behind every later
+      // group too, and the search never has to go back to it.
+      while (from < byStart.size()
+          && byStart.get(from).finding().end() <= group.finding().start()) {
+        from++;
+      }
+      List<Scored> members = new ArrayList<>();
+      for (int i = from;
+          i < byStart.size() && byStart.get(i).finding().start() < group.finding().end();
+          i++) {
+        if (overlaps(byStart.get(i).finding(), group.finding())) {
+          members.add(byStart.get(i));
+        }
+      }
       List<Scored> kept =
           members.stream().filter(s -> !allowedFingerprint(s.finding().fingerprint())).toList();
       if (kept.size() == members.size()) {

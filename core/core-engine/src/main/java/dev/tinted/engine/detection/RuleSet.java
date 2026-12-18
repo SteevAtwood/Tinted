@@ -81,7 +81,7 @@ public final class RuleSet {
     } catch (IOException e) {
       throw new RuleSetException("rule file cannot be read");
     }
-    if (file.version() != 1 || file.rules() == null) {
+    if (file == null || file.version() != 1 || file.rules() == null) {
       throw new RuleSetException("rule file has an unsupported shape");
     }
     Set<String> seen = new HashSet<>();

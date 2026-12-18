@@ -10,6 +10,7 @@ const UNDO_WINDOW_MS = 30_000;
 /** A text the core keeps refusing is left alone, or it would turn the pill red forever. */
 const MAX_CHECK_ATTEMPTS = 3;
 const READ_TIMEOUT_MS = 2000;
+const WRITE_TIMEOUT_MS = 2000;
 const READ_FAILURES_BEFORE_ERROR = 3;
 const TOO_LARGE = 413;
 
@@ -49,6 +50,19 @@ export interface SensorDeps {
   maxInputBytes(): number | null;
   autoClean(): boolean;
   events: SensorEvents;
+}
+
+/** The clipboard did not take our text. It is not the core's failure, and is not shown as one. */
+class ClipboardWriteError extends Error {}
+
+function bounded<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    work,
+    new Promise<T>((_resolve, reject) => {
+      timer = setTimeout(() => reject(new Error(message)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
 }
 
 interface Pending {
@@ -123,18 +137,8 @@ export class ClipboardSensor {
   }
 
   /** Bounded, because a read that never answers would stop the sensor for good. */
-  private async read(): Promise<string> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      return await Promise.race([
-        this.deps.clipboard.readText(),
-        new Promise<string>((_resolve, reject) => {
-          timer = setTimeout(() => reject(new Error('clipboard read timed out')), READ_TIMEOUT_MS);
-        }),
-      ]);
-    } finally {
-      clearTimeout(timer);
-    }
+  private read(): Promise<string> {
+    return bounded(this.deps.clipboard.readText(), READ_TIMEOUT_MS, 'clipboard read timed out');
   }
 
   private async readForWatching(): Promise<string | null> {
@@ -300,7 +304,14 @@ export class ClipboardSensor {
       }
     } catch (error) {
       logEvent('sensor_clean_failed', { error: errorName(error) });
-      this.deps.events.onCheckFailed(error instanceof CoreRequestError ? error.reason : 'offline');
+      if (error instanceof ClipboardWriteError) {
+        // Nothing is known about the clipboard now, so there is nothing left to offer a Clean for.
+        this.settle();
+      } else {
+        this.deps.events.onCheckFailed(
+          error instanceof CoreRequestError ? error.reason : 'offline',
+        );
+      }
     } finally {
       this.acting = false;
     }
@@ -341,7 +352,12 @@ export class ClipboardSensor {
     }
     this.acting = true;
     try {
-      if (this.hash(await this.read()) !== undo.cleanedHash) {
+      const current = this.hash(await this.read());
+      if (this.undo !== undo) {
+        // The window closed, or the tick saw other text, while the read was out.
+        return;
+      }
+      if (current !== undo.cleanedHash) {
         this.forgetUndo();
         this.deps.events.onUndoExpired();
         return;
@@ -360,13 +376,26 @@ export class ClipboardSensor {
   /**
    * Clears first, or the HTML copy of the secret stays there for a paste into a rich field. What we
    * wrote counts as seen from here on, so the secret coming back is a change and gets checked.
+   * Bounded like a read, because a write that never answers would hold every later Clean and tick.
    */
   private async write(text: string): Promise<string> {
     const hash = this.hash(text);
     this.writes += 1;
     this.lastSeen = hash;
     this.deps.clipboard.clear();
-    await this.deps.clipboard.writeText(text);
+    try {
+      await bounded(
+        this.deps.clipboard.writeText(text),
+        WRITE_TIMEOUT_MS,
+        'clipboard write timed out',
+      );
+    } catch (error) {
+      // The clipboard may be empty, or the write may still land. Either way the next tick has to
+      // look at what is really there.
+      this.writes += 1;
+      this.lastSeen = null;
+      throw new ClipboardWriteError(errorName(error));
+    }
     return hash;
   }
 

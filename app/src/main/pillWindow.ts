@@ -116,10 +116,16 @@ export class PillWindow {
   }
 
   private workArea() {
-    const display =
-      screen.getAllDisplays().find((d) => String(d.id) === this.displayId) ??
-      screen.getPrimaryDisplay();
-    return display.workArea;
+    const display = screen.getAllDisplays().find((d) => String(d.id) === this.displayId);
+    if (display) {
+      return display.workArea;
+    }
+    // The pill's display was unplugged. It moves to the primary one for good, with the position
+    // saved for that display, or a later drag would be stored under the display that is gone.
+    const primary = screen.getPrimaryDisplay();
+    this.displayId = String(primary.id);
+    this.offset = this.options.offsetFor(this.displayId);
+    return primary.workArea;
   }
 
   refit(): void {
