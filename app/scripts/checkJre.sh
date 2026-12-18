@@ -8,7 +8,9 @@ set -eu
 JRE="${1:-runtime/jre}"
 JAR="${2:-../core/core-daemon/target/core-daemon.jar}"
 HOME_DIR="$(mktemp -d)"
-trap 'rm -rf "$HOME_DIR"' EXIT
+DAEMON=""
+# Every way out stops the daemon, or a failed check leaves one running on a home that is gone.
+trap '[ -z "$DAEMON" ] || kill "$DAEMON" 2>/dev/null || true; rm -rf "$HOME_DIR"' EXIT
 
 "$JRE/bin/java" -Duser.home="$HOME_DIR" -jar "$JAR" > "$HOME_DIR/daemon.log" 2>&1 &
 DAEMON=$!
