@@ -42,6 +42,11 @@ final class AllowlistFile {
         return allowlist;
       }
       Contents contents = Json.MAPPER.readValue(Files.readAllBytes(file), Contents.class);
+      if (contents == null) {
+        // The JSON document "null" parses, and gives no object to read.
+        LOG.log(System.Logger.Level.WARNING, "allowlist file is not valid, ignoring it");
+        return allowlist;
+      }
       int ignored = 0;
       for (String fingerprint :
           contents.fingerprints() == null ? List.<String>of() : contents.fingerprints()) {
