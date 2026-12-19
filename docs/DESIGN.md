@@ -34,7 +34,7 @@ Three ideas carry the whole design:
 
 | Surface | What it is | Always visible? |
 |---|---|---|
-| **Pill** | Collapsed glass bar, top-center of the active display | Yes (can be hidden via tray) |
+| **Pill** | Collapsed glass bar, top-center of the active display | Yes (can be hidden via tray or `⌘\`) |
 | **Panel** | Pill expanded on click: status, event feed, quick actions | On demand |
 | **Edge glow** | Thin colored light along the screen edges, click-through | Setting (default: `flash`) |
 | **Tray icon** | Shield in the macOS menu bar, 3 colors | Yes |
@@ -304,7 +304,7 @@ no pulses, edge glow just appears/disappears.
   ● Protected                 (disabled header, shows state)
   Pause protection     ⌘⇧E    (or "Resume protection")
   ─────────────
-  Show pill            ✓
+  Show pill            ✓  ⌘\   (hides and shows the pill; `pillHotkey` in settings.json)
   Edge glow           ▸ Flash / Always / Off
   Auto-clean clipboard ✓/✗
   ─────────────

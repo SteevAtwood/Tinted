@@ -345,6 +345,9 @@ Respect `prefers-reduced-motion`. Group repeated identical findings (same finger
 ### Hotkey
 - Default `CommandOrControl+Shift+E` (configurable in `settings.json`; final choice TBD). A new
   hotkey applies after a restart. If it cannot be registered, the tray menu says so.
+- A second shortcut, `pillHotkey`, default `CommandOrControl+\`, hides and shows the pill. The
+  tray icon and the edge glow stay, and so does protection. It follows the same rules: a change
+  applies after a restart, and when it cannot be registered the tray menu shows no shortcut.
 - Toggles ON ↔ OFF via `POST /v1/mode`. If the core is down, hotkey shows ERROR state, not OFF.
 - Optional reminder: if OFF for > 20 min, pulse grey pill once (setting, default on).
 

@@ -6,6 +6,8 @@ export interface TrayMenuModel {
   kind: ProtectionView['kind'];
   hotkey: string;
   hotkeyFailed: boolean;
+  /** Empty when the shortcut for the pill could not be registered. */
+  pillHotkey: string;
   showPill: boolean;
   edgeGlow: EdgeGlow;
   autoClean: boolean;
@@ -55,6 +57,7 @@ export function buildTrayMenu(model: TrayMenuModel, actions: TrayMenuActions): T
       label: t('tray.showPill'),
       type: 'checkbox',
       checked: model.showPill,
+      ...(model.pillHotkey ? { accelerator: model.pillHotkey } : {}),
       click: () => actions.setShowPill(!model.showPill),
     },
     {
