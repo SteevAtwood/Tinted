@@ -522,7 +522,8 @@ test('Allow this takes two clicks, then the secret is not reported again, even a
   await expect.poll(() => coreCounter('checks'), { timeout: 5000 }).toBe(1);
   await setClipboard(second.app, FIXTURE_WITH_AWS_KEY);
   await expect.poll(() => coreCounter('checks'), { timeout: 5000 }).toBe(2);
-  expect(await coreCounter('allowlisted')).toBe(1);
+  // The core counts a check when it arrives and its outcome when the scan ends, so wait for that too.
+  await expect.poll(() => coreCounter('allowlisted'), { timeout: 5000 }).toBe(1);
   await expect(second.pill.locator('.toast')).toBeHidden();
   await second.pill.locator('.pill').click();
   await expect(second.pill.locator('.row')).toHaveCount(0);
