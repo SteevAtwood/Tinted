@@ -4,7 +4,7 @@ What tests cannot prove, because it depends on macOS and on what a person sees. 
 
 Run the app with `cd app && mise exec -- npm run dev`, after building the daemon jar.
 
-The 2026-12-31 results are from the packaged arm64 app, installed from the dmg built at `c870665`, on a MacBook Pro (`Mac17,9`, Apple M5 Pro) with macOS 26.7.2. On the same machine the e2e suite passed against the dev build, 25 tests with the CI-only one skipped. A row it covers says so and still counts as not run by hand.
+The 2026-12-31 results are from the packaged arm64 app, installed from the dmg built at `96e616d`, on a MacBook Pro (`Mac17,9`, Apple M5 Pro) with macOS 26.7.2. On the same machine the e2e suite passed against the dev build, 25 tests with the CI-only one skipped. A row it covers says so and still counts as not run by hand.
 
 ## Phase 7
 

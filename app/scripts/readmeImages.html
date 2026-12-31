@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>README pictures</title>
+    <!--
+      The drawn part of the README pictures. The pill, the toast, the panel and the edge glow are
+      pictures of the real windows, put in by readmeCompose.mjs. Everything else here is a backdrop:
+      a wallpaper, a menu bar and a chat window that stand for the user's screen.
+    -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: transparent;
+      }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      .figure {
+        display: none;
+        position: relative;
+        overflow: hidden;
+        border-radius: 14px;
+        background: #0e111b;
+      }
+      img {
+        display: block;
+        position: absolute;
+      }
+
+      /* A screen: the pill and the glow where the app puts them, over a chat with an AI tool. */
+      #hero {
+        width: 1100px;
+        height: 640px;
+        background:
+          radial-gradient(900px 520px at 12% 8%, rgba(59, 130, 246, 0.3), transparent 62%),
+          radial-gradient(760px 520px at 96% 100%, rgba(190, 70, 140, 0.26), transparent 60%),
+          #0c0f1a;
+      }
+      #hero .menu-bar {
+        position: absolute;
+        inset: 0 0 auto;
+        height: 26px;
+        background: rgba(8, 10, 16, 0.55);
+      }
+      #hero .menu-bar i {
+        position: absolute;
+        top: 10px;
+        height: 6px;
+        border-radius: 3px;
+        background: rgba(255, 255, 255, 0.22);
+      }
+      #hero .menu-bar svg {
+        position: absolute;
+        top: 5px;
+        right: 86px;
+        width: 15px;
+        height: 15px;
+      }
+      #hero .clock {
+        position: absolute;
+        top: 5px;
+        right: 16px;
+        font-size: 12.5px;
+        color: rgba(255, 255, 255, 0.78);
+      }
+      #hero .chat {
+        position: absolute;
+        left: 170px;
+        top: 196px;
+        width: 760px;
+        height: 372px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 12px;
+        background: rgba(15, 17, 24, 0.92);
+        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+      }
+      #hero .title-bar {
+        position: relative;
+        height: 36px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      }
+      #hero .title-bar b {
+        position: absolute;
+        top: 13px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+      }
+      #hero .title-bar span {
+        position: absolute;
+        inset: 10px 0 auto;
+        text-align: center;
+        font-size: 12.5px;
+        color: rgba(255, 255, 255, 0.5);
+      }
+      #hero .message {
+        margin: 26px 28px 0 150px;
+        padding: 16px 18px;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.07);
+        font-size: 15px;
+        line-height: 1.45;
+        color: rgba(255, 255, 255, 0.92);
+      }
+      #hero .message pre {
+        margin: 12px 0 0;
+        padding: 12px 14px;
+        border-radius: 8px;
+        background: rgba(0, 0, 0, 0.38);
+        font:
+          13px/1.6 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        color: rgba(255, 255, 255, 0.78);
+      }
+      #hero .message em {
+        font-style: normal;
+        color: #93c5fd;
+      }
+      #hero .answer {
+        margin: 18px 150px 0 28px;
+      }
+      #hero .answer i {
+        display: block;
+        height: 9px;
+        margin-bottom: 11px;
+        border-radius: 5px;
+        background: rgba(255, 255, 255, 0.1);
+      }
+      #hero .input {
+        position: absolute;
+        inset: auto 28px 22px;
+        height: 40px;
+        padding-left: 18px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 20px;
+        font-size: 13.5px;
+        line-height: 40px;
+        color: rgba(255, 255, 255, 0.35);
+      }
+      #hero .glow {
+        inset: 0;
+        width: 1100px;
+        height: 640px;
+      }
+      /* The pill window is 392 px wide and sits centered, just under the menu bar. */
+      #hero .pill-window {
+        left: 354px;
+        top: 28px;
+        width: 392px;
+        height: 124px;
+      }
+
+      /* The three states, side by side. */
+      #states {
+        width: 1100px;
+        height: 124px;
+      }
+      #states img {
+        top: 28px;
+        width: 392px;
+        height: 124px;
+      }
+
+      /* A copied key, before and after Clean, and the panel with the day's history. */
+      #clean {
+        width: 960px;
+        height: 350px;
+      }
+      #clean img {
+        width: 392px;
+      }
+      #clean .arrow {
+        position: absolute;
+        left: 245px;
+        top: 160px;
+        width: 18px;
+        height: 34px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="figure" id="hero">
+      <div class="menu-bar">
+        <i style="left: 18px; width: 14px"></i>
+        <i style="left: 44px; width: 44px"></i>
+        <i style="left: 100px; width: 28px"></i>
+        <i style="left: 140px; width: 34px"></i>
+        <i style="left: 186px; width: 40px"></i>
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="rgba(147, 197, 253, 0.95)"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M12 3l7 3v5c0 4.6-3 8.3-7 10-4-1.7-7-5.4-7-10V6l7-3z" />
+          <path d="M9 12l2 2 4-4" />
+        </svg>
+        <span class="clock">Thu 10:41</span>
+      </div>
+      <div class="chat">
+        <div class="title-bar">
+          <b style="left: 14px; background: #ff5f57"></b>
+          <b style="left: 32px; background: #febc2e"></b>
+          <b style="left: 50px; background: #28c840"></b>
+          <span>AI chat</span>
+        </div>
+        <div class="message">
+          Why does the deploy fail with this config?
+          <pre id="pasted"></pre>
+        </div>
+        <div class="answer">
+          <i style="width: 92%"></i>
+          <i style="width: 78%"></i>
+          <i style="width: 55%"></i>
+        </div>
+        <div class="input">Message</div>
+      </div>
+      <img class="glow" data-capture="edge-on" alt="" />
+      <img class="pill-window" data-capture="toast-hidden" alt="" />
+    </div>
+
+    <div class="figure" id="states">
+      <img data-capture="pill-protected" style="left: -12px" alt="" />
+      <img data-capture="pill-paused" style="left: 354px" alt="" />
+      <img data-capture="pill-error" style="left: 720px" alt="" />
+    </div>
+
+    <div class="figure" id="clean">
+      <img data-capture="toast-found" style="left: 58px; top: 22px" alt="" />
+      <svg
+        class="arrow"
+        viewBox="0 0 18 34"
+        fill="none"
+        stroke="rgba(255, 255, 255, 0.35)"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="M9 2v28" />
+        <path d="M3 24l6 7 6-7" />
+      </svg>
+      <img data-capture="toast-hidden" style="left: 58px; top: 188px" alt="" />
+      <img data-capture="panel" style="left: 510px; top: 18px" alt="" />
+    </div>
+
+    <script>
+      const query = new URLSearchParams(location.search);
+      const figure = document.getElementById(query.get('figure'));
+      figure.style.display = 'block';
+      const images = [...figure.querySelectorAll('img[data-capture]')];
+      for (const image of images) {
+        image.src = `${query.get('captures')}/${image.dataset.capture}.png`;
+      }
+      // The pasted text is the clipboard after Clean. Its placeholders get the color the panel uses.
+      const pasted = document.getElementById('pasted');
+      for (const part of query.get('pasted').split(/(\[\[TINT:[^\]]+\]\])/)) {
+        const node = part.startsWith('[[TINT:')
+          ? document.createElement('em')
+          : document.createTextNode(part);
+        node.textContent = part;
+        pasted.append(node);
+      }
+      // readmeCompose.mjs waits for this before it takes the picture.
+      window.drawn = Promise.all(images.map((image) => image.decode()))
+        .then(() => new Promise((resolve) => requestAnimationFrame(() => resolve())))
+        .then(() => new Promise((resolve) => requestAnimationFrame(() => resolve(true))));
+    </script>
+  </body>
+</html>

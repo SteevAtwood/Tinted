@@ -1,18 +1,40 @@
 # Tinted
 
-A local screen protector for AI tools. Tinted watches what you copy, and when the clipboard holds an API key, token, password, or private key, it offers to replace each secret with a placeholder such as `[[TINT:AWS_ACCESS_KEY_ID:7f3a9c]]` before you paste it into Claude, ChatGPT, Cursor, or any other AI app.
+A local screen protector for AI tools. Tinted watches what you copy, and when the clipboard holds an API key, a token, a password, or a private key, it offers to swap the secret for a placeholder before you paste it into Claude, ChatGPT, Cursor, or any other AI app.
 
-Everything runs on your machine. Tinted sends nothing anywhere: no servers, no accounts, no telemetry.
+![Tinted's pill at the top of a screen says one AWS access key was hidden. In the chat below, the pasted config holds a placeholder where the key was.](docs/images/hero.png)
 
-> **Status: 0.1.0, the first release.** The menu-bar app watches what you copy. When the clipboard holds a secret, the pill shows it and offers to replace it with a placeholder. The release is an unsigned Apple silicon dmg with its own Java runtime inside, so installing takes one trip through System Settings, see [`docs/install.md`](docs/install.md). What changed and what is known to be wrong is in [`CHANGELOG.md`](CHANGELOG.md), and what was checked by hand is in [`docs/manual-checks.md`](docs/manual-checks.md). See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) for the roadmap.
+Everything runs on your Mac. Tinted sends nothing anywhere: no servers, no accounts, no telemetry.
 
-## How it works
+**[Download for macOS](../../releases/latest)** · [Install guide](docs/install.md) · [What changed](CHANGELOG.md)
 
-- A macOS menu-bar app (Electron, TypeScript) shows a small glass pill at the top of the screen. Blue means protected, grey means paused, red means not protected.
-- A local Java 21 daemon detects secrets with rules based on the open gitleaks rule set and redacts them with deterministic placeholders. It listens on `127.0.0.1` only.
-- A global hotkey, `⌘⇧E`, turns protection on and off. A second one, `⌘\`, hides and shows the pill.
+## What it does
 
-Design: [`docs/DESIGN.md`](docs/DESIGN.md), visual reference [`design/mockup.html`](design/mockup.html). How the pieces fit: [`docs/architecture.md`](docs/architecture.md).
+- **Finds secrets in what you copy.** 218 rules know the shapes that leak most: AWS, GitHub, OpenAI, Anthropic, Stripe and Slack keys, JWTs, private keys, and passwords in connection strings and config files.
+- **Cleans on one click.** Clean swaps each secret for a placeholder such as `[[TINT:AWS_ACCESS_KEY_ID:7f3a9c]]`, so the text still makes sense to whoever reads it. Undo brings the original back for 30 seconds, Keep leaves the text as it is, and Allow this stops Tinted asking about that one value. Auto-clean does it without asking, and is off by default.
+- **Always says where it stands.** The pill is blue when Tinted is protecting, grey when you paused it, and red when its checker has stopped and nothing is being checked. `Command + Shift + E` pauses and resumes, `Command + \` hides and shows the pill.
+- **Stays out of your screen sharing.** The pill, the panel and the edge glow do not show in screen recordings or on video calls.
+- **Remembers kinds, not values.** The history and the audit log hold what kind of secret was found and what was done with it. Tinted never writes the secret itself to disk or to a log.
+
+## How it looks
+
+![The pill in its three states: blue Protected, grey Paused, red Not protected.](docs/images/states.png)
+
+The pill floats at the top of the screen. A shield in the menu bar shows the same state and holds the settings.
+
+![A toast under the pill offers to clean an AWS access key. After Clean it says the key is hidden and offers Undo. The open panel lists three findings and what was done with each.](docs/images/clean.png)
+
+Copy text with a key in it and a toast offers to clean it. A click on the pill opens the panel: what was found, and what happened to each.
+
+How these pictures were made: Tinted asks macOS to keep its windows out of screen capture, so they were not taken with a screenshot tool. The pill, the toast, the panel and the edge glow are the app's own windows, drawn by the app in a test run that copies fake keys, and set on a drawn desktop. The edge glow is shown in its Always mode; by default it only flashes when something changes. `npm run readme-images` in `app/` makes the pictures again.
+
+## Install
+
+1. Download `Tinted-0.1.0-arm64.dmg` from the [latest release](../../releases/latest). Release 0.1.0 is for Apple silicon Macs, M1 and later.
+2. Open the dmg and drag Tinted to Applications.
+3. Open Tinted. macOS blocks the first launch, because the app is not signed with an Apple Developer certificate: open System Settings, Privacy & Security, and press **Open Anyway**.
+
+A blue pill at the top of the screen and a shield in the menu bar mean it is running. Nothing else has to be installed: the Java runtime Tinted needs is inside the app. [`docs/install.md`](docs/install.md) has the first launch in detail, what Tinted touches on your Mac, and how to remove it.
 
 ## Limitations
 
@@ -22,75 +44,47 @@ By default it offers to clean and does not do it unasked, so a secret stays in t
 
 The rules match secrets as written. A key inside base64, split across two strings, or spelled with look-alike letters gets through: 2 of the 14 shapes in `fixtures/adversarial/` are caught. The full list, and everything else Tinted does not protect against, is in [`docs/threat-model.md`](docs/threat-model.md). How fast it is, and how well the rules do on the fixture corpus, is in [`docs/benchmarks.md`](docs/benchmarks.md).
 
-## Repository layout
+## Under the hood
 
+Tinted is two local processes. The app (Electron, TypeScript) owns the pill, the menu-bar shield, the shortcuts, and the clipboard watch. The core (Java 21, no framework) is a daemon that finds and replaces secrets. The app starts it, talks to it over HTTP on `127.0.0.1` with a token kept in a file only your user can read, and restarts it when it dies.
+
+```mermaid
+flowchart LR
+  clipboard([Clipboard]) -- "read every 500 ms" --> app["App<br/>Electron, TypeScript"]
+  app -- "text, over 127.0.0.1" --> core["Core daemon<br/>Java 21, RE2/J rules"]
+  core -- "findings, cleaned text" --> app
+  app -- "kind and count, never text" --> ui["Pill, toast, panel"]
 ```
-core/       Java 21 Maven build: core-engine, core-daemon, core-cli, core-bench
-app/        Electron app: src/main, src/preload, src/renderer
-rules/      detection rules: the gitleaks import, the curated rules, and the generated rule file
-policies/   shipped policies
-fixtures/   fake, format-valid test inputs; never real credentials
-docs/       plan, design spec, architecture, threat model, policy reference, benchmarks
-design/     visual mockup
-```
 
-## Install
+- **Scans take linear time.** The rules run on RE2/J, which does not backtrack, so no text can make a scan hang. The daemon answers a 10 KB copy in 2 ms when it holds no secret and in 15 ms when it is full of them (p95 over loopback, on a 2019 Intel MacBook Pro).
+- **Secrets stay where they were found.** Logs, errors, events, and the audit file carry rule names, positions, and fingerprints, never text. A test captures everything the daemon emits and searches it for every fixture secret. The app's renderer is sandboxed and never receives clipboard text.
+- **The rules are measured, misses included.** 203 rules come from gitleaks and 15 were written for Tinted. They are scored against files that must match, files that must not, and 14 shapes made to slip past, of which Tinted catches 2.
+- **It is tested as a whole.** About 750 automated tests. The end-to-end ones start the real app with the real daemon, copy fake keys, kill the daemon, and check that the pill turns red and recovers. CI runs all of it on every pull request that touches the app or the core.
+- **It ships as one file.** The dmg carries its own Java runtime, trimmed to the three modules the daemon needs.
 
-Download the dmg from the [latest release](../../releases/latest), or build it, then open it and drag Tinted to Applications. The first launch is blocked by Gatekeeper because the app is unsigned; [`docs/install.md`](docs/install.md) has the steps past that, and what the app does and does not touch. No Java has to be installed: a trimmed runtime is inside the app.
+More, for those who want it:
+
+- [`docs/architecture.md`](docs/architecture.md): how the pieces fit, and why they are cut where they are.
+- [`docs/threat-model.md`](docs/threat-model.md): what Tinted protects against, and everything it does not.
+- [`docs/benchmarks.md`](docs/benchmarks.md): speed and detection numbers, with the machine and the method.
+- [`docs/policy-reference.md`](docs/policy-reference.md): how a policy decides what happens to a finding.
+- [`docs/DESIGN.md`](docs/DESIGN.md): the visual spec, with the mockup in [`design/mockup.html`](design/mockup.html).
+- [`docs/manual-checks.md`](docs/manual-checks.md): what was checked by hand on a real Mac, and what was not.
+- [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md): the plan the project was built from, phase by phase.
+
+## How it was built
+
+Tinted is built with an AI coding agent, Claude Code, and the way the agent is directed is part of the repository:
+
+- [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) is the plan the agent works from, one phase at a time. A phase ends with its checks, a list of what was done and what deviated, and a stop for review.
+- [`CLAUDE.md`](CLAUDE.md) holds the standing instructions: the security rules that may not be broken, the commands that must pass, and the conventions.
+- [`.claude/skills`](.claude/skills) holds what the agent has to know about this codebase: detection rules and fixtures, leak safety, the local daemon, the Electron shell, and Java and TypeScript practice.
+
+The agent does not get the last word. Each phase is one pull request, and only a person merges it. What a test cannot prove is checked by hand and recorded in [`docs/manual-checks.md`](docs/manual-checks.md), with the checks that did not run marked as such.
 
 ## Development
 
-Tool versions are pinned in [`mise.toml`](mise.toml) (Java 21, Maven, Node). With [mise](https://mise.jdx.dev) installed, run once in the repository root:
-
-```bash
-mise install
-```
-
-The pinned versions apply only inside this folder.
-
-```bash
-# core
-cd core && mvn -B verify          # or ./mvnw -B verify without mise
-
-# scan text for secrets; prints metadata only, never the value (exit 0 clean, 1 findings, 2 error)
-java -jar core/core-cli/target/core-cli.jar scan < some-file
-
-# print the text with secrets replaced by placeholders
-java -jar core/core-cli/target/core-cli.jar scan --redact < some-file
-
-# check a policy file
-java -jar core/core-cli/target/core-cli.jar policy validate policies/default.json
-
-# score the rules over the fixture corpus: precision and recall per rule, adversarial cases
-java -jar core/core-cli/target/core-cli.jar eval fixtures/manifest.json
-
-# benchmarks: the engine under JMH, and /v1/check latency over loopback
-cd core && mvn -pl core-bench -am package -DskipTests -DskipITs
-java -jar core/core-bench/target/benchmarks.jar EvaluateBench
-java -cp core/core-bench/target/benchmarks.jar dev.tinted.bench.LoopbackLatency
-
-# run the daemon: loopback only, port and token go to daemon.json (owner-only), stops on SIGTERM
-java -jar core/core-daemon/target/core-daemon.jar
-
-# after changing anything in rules/: regenerate the rule file, then rebuild
-java -jar core/core-cli/target/core-cli.jar rules import
-
-# app
-cd app && npm ci
-cd app && npm run lint && npm run typecheck && npm test
-cd app && npm run e2e             # the real app and core, needs the daemon jar and Java 21
-
-# run the app: build the daemon jar first, then start with Java 21 on hand
-cd core && mvn -pl core-daemon -am package -DskipTests -DskipITs
-cd app && mise exec -- npm run dev
-
-# the dmg for this machine: link the Java runtime, prove the daemon runs on it, then package
-cd app && mise exec -- npm run jre && mise exec -- npm run package
-```
-
-The first `npm run dev` downloads the Electron binary (checksum-verified). Quit the dev app from its menu-bar icon or with Ctrl+C in the terminal.
-
-If `npm run dev` fails with `Cannot read properties of undefined (reading 'isPackaged')`, the environment has `ELECTRON_RUN_AS_NODE` set (VS Code extension hosts set it). Run `env -u ELECTRON_RUN_AS_NODE npm run dev`.
+Building, testing, and running from source: [`docs/development.md`](docs/development.md).
 
 ## License
 
