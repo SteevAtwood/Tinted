@@ -22,6 +22,16 @@ By default it offers to clean and does not do it unasked, so a secret stays in t
 
 The rules match secrets as written. A key inside base64, split across two strings, or spelled with look-alike letters gets through: 2 of the 14 shapes in `fixtures/adversarial/` are caught. The full list, and everything else Tinted does not protect against, is in [`docs/threat-model.md`](docs/threat-model.md). How fast it is, and how well the rules do on the fixture corpus, is in [`docs/benchmarks.md`](docs/benchmarks.md).
 
+## How it was built
+
+Tinted is built with an AI coding agent, Claude Code, and the way the agent is directed is part of the repository:
+
+- [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) is the plan the agent works from, one phase at a time. A phase ends with its checks, a list of what was done and what deviated, and a stop for review.
+- [`CLAUDE.md`](CLAUDE.md) holds the standing instructions: the security rules that may not be broken, the commands that must pass, and the conventions.
+- [`.claude/skills`](.claude/skills) holds what the agent has to know about this codebase: detection rules and fixtures, leak safety, the local daemon, the Electron shell, and Java and TypeScript practice.
+
+The agent does not get the last word. Each phase is one pull request, and only a person merges it. What a test cannot prove is checked by hand and recorded in [`docs/manual-checks.md`](docs/manual-checks.md), with the checks that did not run marked as such.
+
 ## Repository layout
 
 ```
@@ -32,6 +42,7 @@ policies/   shipped policies
 fixtures/   fake, format-valid test inputs; never real credentials
 docs/       plan, design spec, architecture, threat model, policy reference, benchmarks
 design/     visual mockup
+.claude/    skills for the coding agent; its standing instructions are in CLAUDE.md
 ```
 
 ## Install
