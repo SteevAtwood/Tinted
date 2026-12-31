@@ -16,6 +16,7 @@
     "typecheck": "tsc -p tsconfig.main.json && tsc -p tsconfig.preload.json && tsc -p tsconfig.renderer.json && tsc -p tsconfig.e2e.json",
     "test": "vitest run",
     "icons": "electron scripts/generateTrayIcons.mjs && electron scripts/generateAppIcon.mjs",
+    "readme-images": "electron-vite build && node scripts/readmeImages.mjs",
     "e2e": "electron-vite build && playwright test",
     "jre": "sh scripts/buildJre.sh && sh scripts/checkJre.sh",
     "package": "sh scripts/prePackage.sh && electron-vite build && electron-builder --config electron-builder.yml --mac && node scripts/checkBundle.cjs"
