@@ -4,13 +4,13 @@ A local screen protector for AI tools. Tinted watches what you copy, and when th
 
 Everything runs on your machine. Tinted sends nothing anywhere: no servers, no accounts, no telemetry.
 
-> **Status: pre-alpha, Phase 7 (packaging).** The menu-bar app watches what you copy. When the clipboard holds a secret, the pill shows it and offers to replace it with a placeholder. It builds into a dmg with its own Java runtime inside; there is no signed release yet, so installing takes one trip through System Settings, see [`docs/install.md`](docs/install.md). See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) for the roadmap.
+> **Status: 0.1.0, the first release.** The menu-bar app watches what you copy. When the clipboard holds a secret, the pill shows it and offers to replace it with a placeholder. The release is an unsigned Apple silicon dmg with its own Java runtime inside, so installing takes one trip through System Settings, see [`docs/install.md`](docs/install.md). What changed and what is known to be wrong is in [`CHANGELOG.md`](CHANGELOG.md), and what was checked by hand is in [`docs/manual-checks.md`](docs/manual-checks.md). See [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) for the roadmap.
 
-## How it will work
+## How it works
 
 - A macOS menu-bar app (Electron, TypeScript) shows a small glass pill at the top of the screen. Blue means protected, grey means paused, red means not protected.
 - A local Java 21 daemon detects secrets with rules based on the open gitleaks rule set and redacts them with deterministic placeholders. It listens on `127.0.0.1` only.
-- A global hotkey turns protection on and off.
+- A global hotkey, `⌘⇧E`, turns protection on and off. A second one, `⌘\`, hides and shows the pill.
 
 Design: [`docs/DESIGN.md`](docs/DESIGN.md), visual reference [`design/mockup.html`](design/mockup.html). How the pieces fit: [`docs/architecture.md`](docs/architecture.md).
 
@@ -27,7 +27,7 @@ The rules match secrets as written. A key inside base64, split across two string
 ```
 core/       Java 21 Maven build: core-engine, core-daemon, core-cli, core-bench
 app/        Electron app: src/main, src/preload, src/renderer
-rules/      detection rules (gitleaks import arrives in Phase 1)
+rules/      detection rules: the gitleaks import, the curated rules, and the generated rule file
 policies/   shipped policies
 fixtures/   fake, format-valid test inputs; never real credentials
 docs/       plan, design spec, architecture, threat model, policy reference, benchmarks
@@ -36,7 +36,7 @@ design/     visual mockup
 
 ## Install
 
-Build the dmg or take one from a CI run, open it, drag Tinted to Applications. The first launch is blocked by Gatekeeper because the app is unsigned; [`docs/install.md`](docs/install.md) has the steps past that, and what the app does and does not touch. No Java has to be installed: a trimmed runtime is inside the app.
+Download the dmg from the [latest release](../../releases/latest), or build it, then open it and drag Tinted to Applications. The first launch is blocked by Gatekeeper because the app is unsigned; [`docs/install.md`](docs/install.md) has the steps past that, and what the app does and does not touch. No Java has to be installed: a trimmed runtime is inside the app.
 
 ## Development
 

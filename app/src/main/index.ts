@@ -80,6 +80,18 @@ function start(): void {
     pill.moveToCursorDisplay();
     controller.toggleMode();
   });
+  // The same key as the first one cannot be registered twice, and the first one matters more.
+  const pillHotkey =
+    settings.pillHotkey !== settings.hotkey &&
+    registerHotkey(settings.pillHotkey, () => {
+      const show = !controller.currentSettings.showPill;
+      if (show) {
+        pill.moveToCursorDisplay();
+      }
+      controller.setShowPill(show);
+    })
+      ? settings.pillHotkey
+      : '';
 
   const edges = new EdgeWindows();
   const tray = new TrayController({
@@ -104,6 +116,7 @@ function start(): void {
         // What is registered, not what the file says now. A new hotkey applies after a restart.
         hotkey: settings.hotkey,
         hotkeyFailed: !hotkeyRegistered,
+        pillHotkey,
         showPill: current.showPill,
         edgeGlow: current.edgeGlow,
         autoClean: current.autoClean,
@@ -121,6 +134,7 @@ function start(): void {
     kind: toSnapshot(controller.current, '').protection.kind,
     hotkey: settings.hotkey,
     hotkeyFailed: !hotkeyRegistered,
+    pillHotkey,
     showPill: settings.showPill,
     edgeGlow: settings.edgeGlow,
     autoClean: settings.autoClean,

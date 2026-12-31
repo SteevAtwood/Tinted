@@ -8,6 +8,8 @@ export type EdgeGlow = 'persistent' | 'flash' | 'off';
 export interface Settings {
   mode: Mode;
   hotkey: string;
+  /** Hides and shows the pill. The tray icon and the edge glow stay. */
+  pillHotkey: string;
   edgeGlow: EdgeGlow;
   showPill: boolean;
   pausedReminder: boolean;
@@ -20,6 +22,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   mode: 'ON',
   hotkey: 'CommandOrControl+Shift+E',
+  pillHotkey: 'CommandOrControl+\\',
   edgeGlow: 'flash',
   showPill: true,
   pausedReminder: true,
@@ -28,6 +31,10 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 const MAX_HOTKEY_LENGTH = 64;
+
+function parseHotkey(value: unknown, fallback: string): string {
+  return typeof value === 'string' && value && value.length <= MAX_HOTKEY_LENGTH ? value : fallback;
+}
 
 function parseOffsets(value: unknown): Record<string, number> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -50,10 +57,8 @@ export function parseSettings(value: unknown): Settings {
   const v = value as Record<string, unknown>;
   return {
     mode: v['mode'] === 'OFF' || v['mode'] === 'ON' ? v['mode'] : DEFAULT_SETTINGS.mode,
-    hotkey:
-      typeof v['hotkey'] === 'string' && v['hotkey'] && v['hotkey'].length <= MAX_HOTKEY_LENGTH
-        ? v['hotkey']
-        : DEFAULT_SETTINGS.hotkey,
+    hotkey: parseHotkey(v['hotkey'], DEFAULT_SETTINGS.hotkey),
+    pillHotkey: parseHotkey(v['pillHotkey'], DEFAULT_SETTINGS.pillHotkey),
     edgeGlow:
       v['edgeGlow'] === 'persistent' || v['edgeGlow'] === 'flash' || v['edgeGlow'] === 'off'
         ? v['edgeGlow']

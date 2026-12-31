@@ -44,6 +44,15 @@ describe('settings', () => {
     expect(settings.showPill).toBe(true);
   });
 
+  it('reads the shortcut for the pill, and falls back when it is not a usable string', () => {
+    expect(parseSettings({ pillHotkey: 'Alt+P' }).pillHotkey).toBe('Alt+P');
+    expect(parseSettings({ pillHotkey: '' }).pillHotkey).toBe(DEFAULT_SETTINGS.pillHotkey);
+    expect(parseSettings({ pillHotkey: 'x'.repeat(65) }).pillHotkey).toBe(
+      DEFAULT_SETTINGS.pillHotkey,
+    );
+    expect(parseSettings({}).pillHotkey).toBe('CommandOrControl+\\');
+  });
+
   it('drops offsets that are not numbers', () => {
     const settings = parseSettings({ pillOffsets: { '1': 40, '2': 'x', '3': Infinity } });
 

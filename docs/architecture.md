@@ -79,7 +79,7 @@ The engine knows the text and a `Source` enum. It does not know where the text c
 ├── daemon.json     port, token, pid, version; 0600; gone after a clean stop
 ├── daemon.lock     held for the daemon's life, so a second one exits with code 3
 ├── allowlist.json  fingerprints the user allowed through Allow this; 0600
-├── settings.json   mode, hotkey, edge glow, auto-clean, pill positions; 0600
+├── settings.json   mode, hotkeys, edge glow, auto-clean, pill positions; 0600
 └── electron/       Electron's own userData, kept out of the private files' folder
 ~/Library/Logs/Tinted/
 └── audit.jsonl     one JSON line per finding event; rotated at 5 MB, 3 archives kept

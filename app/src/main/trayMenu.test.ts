@@ -10,6 +10,7 @@ const MODEL: TrayMenuModel = {
   kind: 'on',
   hotkey: 'CommandOrControl+Shift+E',
   hotkeyFailed: false,
+  pillHotkey: 'CommandOrControl+\\',
   showPill: true,
   edgeGlow: 'flash',
   autoClean: false,
@@ -79,6 +80,14 @@ describe('tray menu', () => {
     find(buildTrayMenu(MODEL, handlers), 'Auto-clean clipboard').click?.();
 
     expect(handlers.setAutoClean).toHaveBeenCalledWith(true);
+  });
+
+  it('shows the shortcut for the pill only when it is registered', () => {
+    const registered = buildTrayMenu(MODEL, actions());
+    const failed = buildTrayMenu({ ...MODEL, pillHotkey: '' }, actions());
+
+    expect(find(registered, 'Show pill').accelerator).toBe('CommandOrControl+\\');
+    expect(find(failed, 'Show pill').accelerator).toBeUndefined();
   });
 
   it('flips the pill and quits', () => {

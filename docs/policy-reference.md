@@ -35,6 +35,8 @@ The panel's `Allow this` button adds the finding's fingerprint to a runtime allo
 
 A fingerprint names one value, not a rule. Allowing a key once does not allow other keys of the same kind. The allowlist holds fingerprints only, which say nothing about the value without the salt.
 
+The panel cannot take an allowance back. To do that, quit Tinted, delete `~/Library/Application Support/Tinted/allowlist.json`, and start it again. That removes every allowance, since a fingerprint does not say which value it stands for.
+
 ## Size limits
 
 `maxInputBytes` counts the UTF-8 bytes of the decoded text. The daemon's body limit is a different number, because a JSON body is larger than the text it carries. Its limit on `/v1/check` is `6 × maxInputBytes + 1 KiB`: `\u0001` turns one byte into six, and the extra KiB holds the rest of the JSON. So text that fits `maxInputBytes` never gets rejected for how the client escaped it.
