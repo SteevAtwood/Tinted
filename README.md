@@ -32,76 +32,13 @@ Tinted is built with an AI coding agent, Claude Code, and the way the agent is d
 
 The agent does not get the last word. Each phase is one pull request, and only a person merges it. What a test cannot prove is checked by hand and recorded in [`docs/manual-checks.md`](docs/manual-checks.md), with the checks that did not run marked as such.
 
-## Repository layout
-
-```
-core/       Java 21 Maven build: core-engine, core-daemon, core-cli, core-bench
-app/        Electron app: src/main, src/preload, src/renderer
-rules/      detection rules: the gitleaks import, the curated rules, and the generated rule file
-policies/   shipped policies
-fixtures/   fake, format-valid test inputs; never real credentials
-docs/       plan, design spec, architecture, threat model, policy reference, benchmarks
-design/     visual mockup
-.claude/    skills for the coding agent; its standing instructions are in CLAUDE.md
-```
-
 ## Install
 
 Download the dmg from the [latest release](../../releases/latest), or build it, then open it and drag Tinted to Applications. The first launch is blocked by Gatekeeper because the app is unsigned; [`docs/install.md`](docs/install.md) has the steps past that, and what the app does and does not touch. No Java has to be installed: a trimmed runtime is inside the app.
 
 ## Development
 
-Tool versions are pinned in [`mise.toml`](mise.toml) (Java 21, Maven, Node). With [mise](https://mise.jdx.dev) installed, run once in the repository root:
-
-```bash
-mise install
-```
-
-The pinned versions apply only inside this folder.
-
-```bash
-# core
-cd core && mvn -B verify          # or ./mvnw -B verify without mise
-
-# scan text for secrets; prints metadata only, never the value (exit 0 clean, 1 findings, 2 error)
-java -jar core/core-cli/target/core-cli.jar scan < some-file
-
-# print the text with secrets replaced by placeholders
-java -jar core/core-cli/target/core-cli.jar scan --redact < some-file
-
-# check a policy file
-java -jar core/core-cli/target/core-cli.jar policy validate policies/default.json
-
-# score the rules over the fixture corpus: precision and recall per rule, adversarial cases
-java -jar core/core-cli/target/core-cli.jar eval fixtures/manifest.json
-
-# benchmarks: the engine under JMH, and /v1/check latency over loopback
-cd core && mvn -pl core-bench -am package -DskipTests -DskipITs
-java -jar core/core-bench/target/benchmarks.jar EvaluateBench
-java -cp core/core-bench/target/benchmarks.jar dev.tinted.bench.LoopbackLatency
-
-# run the daemon: loopback only, port and token go to daemon.json (owner-only), stops on SIGTERM
-java -jar core/core-daemon/target/core-daemon.jar
-
-# after changing anything in rules/: regenerate the rule file, then rebuild
-java -jar core/core-cli/target/core-cli.jar rules import
-
-# app
-cd app && npm ci
-cd app && npm run lint && npm run typecheck && npm test
-cd app && npm run e2e             # the real app and core, needs the daemon jar and Java 21
-
-# run the app: build the daemon jar first, then start with Java 21 on hand
-cd core && mvn -pl core-daemon -am package -DskipTests -DskipITs
-cd app && mise exec -- npm run dev
-
-# the dmg for this machine: link the Java runtime, prove the daemon runs on it, then package
-cd app && mise exec -- npm run jre && mise exec -- npm run package
-```
-
-The first `npm run dev` downloads the Electron binary (checksum-verified). Quit the dev app from its menu-bar icon or with Ctrl+C in the terminal.
-
-If `npm run dev` fails with `Cannot read properties of undefined (reading 'isPackaged')`, the environment has `ELECTRON_RUN_AS_NODE` set (VS Code extension hosts set it). Run `env -u ELECTRON_RUN_AS_NODE npm run dev`.
+Building, testing, and running from source: [`docs/development.md`](docs/development.md).
 
 ## License
 

@@ -11,7 +11,7 @@ Tinted ships as a `.dmg` with everything inside: the app, the daemon, and a trim
 
 Apple menu, About This Mac, says which chip you have. The Intel build also runs on Apple silicon through Rosetta, which macOS offers to install, only slower. The Apple silicon build does not run on an Intel Mac.
 
-Release 0.1.0 has the Apple silicon file only. The Intel one has to be built on an Intel Mac, with the commands in the README.
+Release 0.1.0 has the Apple silicon file only. The Intel one has to be built on an Intel Mac, with the commands in [`development.md`](development.md).
 
 ## Install
 
