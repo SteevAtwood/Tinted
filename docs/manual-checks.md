@@ -53,7 +53,7 @@ password = "q7TINTEDfake!Pw#92xZ"
 | 7 | Move the pointer over the empty area beside the pill and click | The click reaches the app underneath | pass, 2026-12-31 |
 | 8 | Drag the pill sideways, then quit and start the app | It stays where you left it, and a short press still opens the panel | pass, 2026-12-31 |
 | 9 | Look at the pill over a white and a dark wallpaper, in light and dark appearance | Text stays readable, with no square around the pill | pass, 2026-12-31 |
-| 10 | Turn on Reduce motion in System Settings and toggle | No pulse, sweep, or breathing dot | not run |
+| 10 | Turn on Reduce motion in System Settings and toggle | No pulse, sweep, or breathing dot | pass, 2026-12-31. In the default `Flash` mode the edges do not show at all: with no animation the glow goes straight to its resting opacity, which is 0 |
 | 11 | Toggle, then kill Java with `pkill -9 -f core-daemon.jar` | Red pill, red tray icon, and a red edge glow within 3 s, blue again after the restart | not run by hand; the e2e suite covers it |
 | 12 | Open the tray menu | Every item works, and the icon has the right color in each state | pass, 2026-12-31 |
 | 13 | Use the app on a second display, if there is one | The hotkey brings the pill to the display under the pointer, and each display gets a glow | not run |
