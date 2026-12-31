@@ -47,7 +47,7 @@ password = "q7TINTEDfake!Pw#92xZ"
 | 1 | Record the screen with `Cmd+Shift+5`, and with QuickTime | Pill, panel, and edge glow are not in the recording | pass with `Cmd+Shift+5`, 2026-12-31; QuickTime not run |
 | 2 | Share the screen in one video-call app | Pill and glow are not visible to the other side | pass, 2026-12-31 |
 | 3 | Press the hotkey `⌘⇧E` with another app in front | The pill toggles between Protected and Paused, and that app keeps focus | pass, 2026-12-31 |
-| 4 | Press `⌘⇧E` with VS Code in front | Tinted wins and VS Code's Explorer shortcut stops working. Decide whether that default stays | pass, 2026-12-31: Tinted wins. The default is still to be decided |
+| 4 | Press `⌘⇧E` with VS Code in front | Tinted toggles between Protected and Paused | pass, 2026-12-31. The default stays for v1 |
 | 5 | Click the pill once while typing in another app | The first click opens the panel. After `Esc`, typing continues in that app without clicking it | pass, 2026-12-31 |
 | 6 | With the panel open, click another app | The panel collapses and the click reaches that app | not run |
 | 7 | Move the pointer over the empty area beside the pill and click | The click reaches the app underneath | pass, 2026-12-31 |
@@ -59,5 +59,6 @@ password = "q7TINTEDfake!Pw#92xZ"
 | 13 | Use the app on a second display, if there is one | The hotkey brings the pill to the display under the pointer, and each display gets a glow | not run |
 | 14 | Press `⌘\` twice | The pill hides and comes back. The tray icon stays, and protection stays on | pass, 2026-12-31 |
 | 15 | After a toast has gone, click where it was without moving the pointer | The click reaches the app underneath | pass, 2026-12-31 |
+| 16 | Send the quit request macOS sends at logout: `osascript -e 'tell application "Tinted" to quit'` | It is answered without an error, and the app and its Java process are gone within 2 s | pass on the dev build, 2026-12-31: answered in 0.1 s, gone in 0.8 s. A real logout has not been tried |
 
 Automated in `app/e2e/smoke.spec.ts`, which CI runs on macOS: Java killed or hung turns the pill red within the limit and recovers, a chosen pause survives a core crash and an app restart, quitting or crashing the app leaves no Java process, and the feed holds metadata only. The pill also shows `Protected` under the strict CSP.

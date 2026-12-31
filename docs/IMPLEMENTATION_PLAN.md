@@ -343,7 +343,7 @@ Respect `prefers-reduced-motion`. Group repeated identical findings (same finger
 60 s) into one feed row with a counter.
 
 ### Hotkey
-- Default `CommandOrControl+Shift+E` (configurable in `settings.json`; final choice TBD). A new
+- Default `CommandOrControl+Shift+E` (configurable in `settings.json`; kept for v1 after the manual check with VS Code in front). A new
   hotkey applies after a restart. If it cannot be registered, the tray menu says so.
 - A second shortcut, `pillHotkey`, default `CommandOrControl+\`, hides and shows the pill. The
   tray icon and the edge glow stay, and so does protection. It follows the same rules: a change
@@ -566,6 +566,7 @@ the pill shows the error state while it happens.
   the OAuth token). Plugs into the same `GuardEngine` as `Source.PROXY` and inspects
   `tool_result` blocks — what the agent reads by itself.
 - Browser extension for claude.ai / chatgpt.com.
+- A settings window in place of `settings.json`, where the user picks both shortcuts.
 - Windows / Linux pill polish.
 - **Client identity data (CID)** — detect client data alongside credentials. Scope and countries
   are open. Likely shape: IBAN and card numbers with checksum validation, email and phone as
