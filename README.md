@@ -78,7 +78,8 @@ Tinted is built with an AI coding agent, Claude Code, and the way the agent is d
 
 - [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) is the plan the agent works from, one phase at a time. A phase ends with its checks, a list of what was done and what deviated, and a stop for review.
 - [`CLAUDE.md`](CLAUDE.md) holds the standing instructions: the security rules that may not be broken, the commands that must pass, and the conventions.
-- [`.claude/skills`](.claude/skills) holds what the agent has to know about this codebase: detection rules and fixtures, leak safety, the local daemon, the Electron shell, and Java and TypeScript practice.
+- [`.claude/skills`](.claude/skills) holds what the agent has to know about this codebase: detection rules and fixtures, leak safety, the local daemon, the Electron shell, the UI spec, where files go, and Java and TypeScript practice.
+- Two of those skills say how the agent has to work. [`implement`](.claude/skills/implement/SKILL.md) covers what to read before a change, how small the change has to stay, and what evidence each kind of change needs. [`code-review`](.claude/skills/code-review/SKILL.md) splits a review into roles, among them phase scope, leak safety, and detection quality, and asks every finding for a file, a failing scenario, and the rule or plan section it breaks.
 
 The agent does not get the last word. Each phase is one pull request, and only a person merges it. What a test cannot prove is checked by hand and recorded in [`docs/manual-checks.md`](docs/manual-checks.md), with the checks that did not run marked as such.
 

@@ -10,6 +10,16 @@ The 2026-12-31 results are from the packaged arm64 app, installed from the dmg b
 
 The clean-machine install, on a fresh macOS user account with no Java, is the table in `docs/release-checklist.md`. It is the Phase 7 acceptance check and has not run.
 
+The released dmg was installed on the build machine instead. That is not a clean machine: it has a system Java 25, and an older Tinted ran on it before. Release 0.1.0, built at `d3e67c8`, SHA-256 `ba577ec04644bc20f901c55450f0aceea96d9ceca4f8a1bd0fa37be4fc552820`, on the MacBook Pro and macOS named above.
+
+| # | Check | Expected | Result |
+| --- | --- | --- | --- |
+| 1 | Download the dmg from the release page through a browser and compare its SHA-256 with the release notes | The same | pass, 2026-12-31, through Firefox |
+| 2 | Install it and open Tinted | macOS blocks the first open | pass, 2026-12-31. The dialog is titled `“Tinted” Not Opened`, says `Apple could not verify “Tinted” is free of malware that may harm your Mac or compromise your privacy.`, and offers `Move to Trash` and `Done` |
+| 3 | Open System Settings, Privacy & Security, and press Open Anyway | Tinted opens, and the pill turns blue | pass, 2026-12-31. The wording of that step was not written down |
+| 4 | Compare the installed app with the build that was checked, and look at its processes | The same files, and one Java process started from `Tinted.app/Contents/Resources/jre` | pass, 2026-12-31. The daemon reports version 0.1.0 and 218 rules |
+| 5 | `stat -f %Lp` on `salt` and `daemon.json` in `~/Library/Application Support/Tinted` | `600` | pass, 2026-12-31 |
+
 ## Phase 6
 
 | # | Check | Expected | Result |

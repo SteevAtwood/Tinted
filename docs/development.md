@@ -70,6 +70,8 @@ The first `npm run dev` downloads the Electron binary (checksum-verified). Quit 
 
 If `npm run dev` fails with `Cannot read properties of undefined (reading 'isPackaged')`, the environment has `ELECTRON_RUN_AS_NODE` set (VS Code extension hosts set it). Run `env -u ELECTRON_RUN_AS_NODE npm run dev`.
 
+`npm run e2e` gives every test its own temporary home and a fake clipboard; the one test that uses the real clipboard runs only in CI. A test that fails in CI is also written as an annotation on the run, so its name shows on the commit's checks without opening the log.
+
 ## Packaging
 
 ```bash
