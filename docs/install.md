@@ -11,6 +11,8 @@ Tinted ships as a `.dmg` with everything inside: the app, the daemon, and a trim
 
 Apple menu, About This Mac, says which chip you have. The Intel build also runs on Apple silicon through Rosetta, which macOS offers to install, only slower. The Apple silicon build does not run on an Intel Mac.
 
+Release 0.1.0 has the Apple silicon file only. The Intel one has to be built on an Intel Mac, with the commands in the README.
+
 ## Install
 
 1. Open the dmg and drag Tinted to Applications.
@@ -34,7 +36,7 @@ Why unsigned: signing and notarization need a paid Apple Developer account. The 
 
 ## Permissions
 
-Tinted asks for nothing. It reads the clipboard the way every app can, and writes to it only when you press Clean, Undo, or turn on auto-clean. Measured on macOS 26.6.2, a background process reads the clipboard without any blocking prompt; whether macOS shows a banner about it is a manual check that has not run yet. If yours shows one, say what it said in an issue.
+Tinted asks for nothing. It reads the clipboard the way every app can, and writes to it only when you press Clean, Undo, or turn on auto-clean. On macOS 26.6.2 and 26.7.2 a background process reads the clipboard without any blocking prompt, and in the manual check on 26.7.2 macOS showed no banner or paste warning either. If yours shows one, say what it said in an issue.
 
 Tinted writes its own files under `~/Library/Application Support/Tinted` and `~/Library/Logs/Tinted`, readable by your user only. `docs/architecture.md` lists them.
 
