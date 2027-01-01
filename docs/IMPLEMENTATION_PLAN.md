@@ -270,11 +270,14 @@ Semantics:
   concurrent scans than the bounded pool holds → `503` as well. The client's own request timeout has
   to be longer than this deadline. Measured on an 8-core Intel i9 with a cold JVM: 1 MiB of source
   takes 350 ms. 1 MiB of nothing but keys (41,000 of them) sits on the deadline and can still get
-  `503` until the JVM warms up. Measured again warm under JMH (`docs/benchmarks.md`): the cost
+  `503` until the JVM warms up. Measured again warm under JMH on the same machine: the cost
   follows which keywords occur, not how many secrets, and that 350 ms text hit none. 1 MiB of code
-  with one `AWS_ACCESS_KEY_ID=` line, which switches on three rules, takes about 1.24 s, on the
-  deadline, and ordinary words such as `password` or `token` land in the same range. **Open:** raise the slope to 2 ms
-  per 1024 chars, or accept `503` on texts near the limit.
+  with one `AWS_ACCESS_KEY_ID=` line, which switches on three rules, took about 1.24 s there, on
+  the deadline, and ordinary words such as `password` or `token` landed in the same range. On the
+  Apple silicon Mac of `docs/benchmarks.md` the same text takes about 0.4 s at p99, and 1 MiB with
+  a key on every tenth line about 0.6 s, so there the deadline holds with room to spare. Older
+  Apple silicon has not been measured. **Open:** raise the slope to 2 ms per 1024 chars, or
+  accept `503` on texts near the limit.
 - Requests run on platform threads. Java 21 pins a virtual thread blocked inside `synchronized`, and
   the JDK server reads requests that way, so as many half-sent requests as there are cores would stop
   the server before any token check (measured: 18 connections on 16 logical cores). A silent or

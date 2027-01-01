@@ -4,10 +4,10 @@ Measured numbers, with enough context to repeat them and to judge them. Nothing 
 
 ## Machine
 
-- MacBook Pro 16-inch 2019 (`MacBookPro16,1`), Intel Core i9-9980HK at 2.4 GHz, 8 cores and 16 threads, 32 GB. Not Apple silicon: the plan's target names an M-series Mac, which has not been measured.
-- macOS 26.6.2, on AC power, with other heavy apps closed.
+- MacBook Pro (`Mac17,9`), Apple M5 Pro, 15 cores, 48 GB.
+- macOS 26.7.2, on battery in the normal power mode, with the usual desktop apps open.
 - Temurin JDK 21.0.12+8-LTS, JMH 1.37, default JVM flags.
-- 2026-11-21, branch `sprint-7-quality`, after the runtime allowlist was added to the engine.
+- 2027-01-01, the core as released in 0.1.0.
 
 ## `GuardEngine.evaluate()` under JMH
 
@@ -20,30 +20,30 @@ Sample time, 2 forks, 5 warm-up and 10 measured iterations of 1 s each. The inpu
 
 | Input | Secrets | p50 ms | p95 ms | p99 ms |
 | --- | --- | --- | --- | --- |
-| 1 KB | none | 0.13 | 0.13 | 0.17 |
-| 1 KB | sparse | 0.97 | 1.12 | 1.82 |
-| 1 KB | dense | 1.18 | 1.27 | 1.34 |
-| 10 KB | none | 1.18 | 1.25 | 1.35 |
-| 10 KB | sparse | 8.33 | 9.78 | 14.27 |
-| 10 KB | dense | 12.68 | 12.98 | 13.16 |
-| 100 KB | none | 11.81 | 12.11 | 12.53 |
-| 100 KB | sparse | 80.41 | 90.83 | 93.57 |
-| 100 KB | dense | 126.88 | 128.19 | 129.54 |
-| 1 MB | none | 122.03 | 123.67 | 461.85 |
-| 1 MB | sparse | 1241.51 | 1267.73 | 1268.78 |
-| 1 MB | dense | 1622.15 | 1669.12 | 1669.33 |
+| 1 KB | none | 0.12 | 0.13 | 0.14 |
+| 1 KB | sparse | 0.31 | 0.35 | 0.43 |
+| 1 KB | dense | 0.36 | 0.39 | 0.50 |
+| 10 KB | none | 1.18 | 1.24 | 1.31 |
+| 10 KB | sparse | 2.85 | 3.11 | 3.41 |
+| 10 KB | dense | 3.77 | 3.95 | 4.30 |
+| 100 KB | none | 12.47 | 12.78 | 13.30 |
+| 100 KB | sparse | 30.64 | 32.28 | 35.16 |
+| 100 KB | dense | 41.42 | 49.32 | 56.10 |
+| 1 MB | none | 130.15 | 132.37 | 135.92 |
+| 1 MB | sparse | 318.24 | 399.51 | 404.75 |
+| 1 MB | dense | 516.42 | 581.44 | 603.98 |
 
 ### What the table says
 
-**The cost follows the words in the text, not the number of secrets.** One key in 10 KB costs seven times as much as none, and a key on every tenth line only half as much again. The reason is the keyword prefilter: a rule's regex runs only when one of its keywords occurs in the text. The `none` text hits no keyword of any rule, so no regex runs at all: it is the floor. The line `AWS_ACCESS_KEY_ID=...` brings the keywords `aws`, `akia`, and `access_key`, which switch on three rules, `aws-access-key-id`, `aws-secret-access-key`, and `generic-api-key`, over the whole input. Three patterns with case-insensitive, lazy prefixes cost about 7 ms per 10 KB between them. Ordinary code and config hit keywords all the time: a rough check, not JMH, with the words `password`, `token`, `secret`, and `api_key` on every fiftieth line of 1 MB took 829 ms against 936 ms for `sparse` and 121 ms for `none`, since those words switch on three other rules. So `sparse` is the honest typical case.
+**The cost follows the words in the text, not the number of secrets.** At 10 KB one key costs two and a half times as much as none, and a key on every tenth line only a third more than one key. The reason is the keyword prefilter: a rule's regex runs only when one of its keywords occurs in the text. The `none` text switches on a single rule, `vault-service-token`, whose keyword `s.` occurs in `options.` and `status.`, so it is the floor: the keyword scan and one pattern. The line `AWS_ACCESS_KEY_ID=...` brings the keywords `aws`, `akia`, and `access_key`, which switch on three more rules, `aws-access-key-id`, `aws-secret-access-key`, and `generic-api-key`, over the whole input. Those three patterns, one of them with a lazy prefix of up to 50 characters, cost about 1.7 ms per 10 KB between them. Ordinary code and config hit keywords all the time: the words `password`, `token`, `secret`, and `api_key` switch on `generic-api-key`, `generic-env-secret`, and `generic-password-literal` the same way. So `sparse`, not `none`, is the honest typical case, and a text whose words switch on more rules costs more than these rows show.
 
-**The plan's target**, P95 under 10 ms for 10 KB, on an M-series Mac: on this Intel machine it is met for `none` (1.25 ms) and for `sparse` (9.78 ms, by a fifth of a millisecond), and missed for `dense` (12.98 ms, by three). An M-series Mac would likely do better and has not been measured.
+**The plan's target**, P95 under 10 ms for 10 KB, on an M-series Mac, is met for all three texts: 1.24 ms for `none`, 3.11 ms for `sparse`, and 3.95 ms for `dense`.
 
-**Time grows linearly with size**, as RE2/J promises: 10 KB to 1 MB is about 100 times the input and 100 to 150 times the time.
+**Time grows linearly with size** when the same rules run, as RE2/J promises: from 10 KB to 1 MB the input grows 102 times, and the median time about 110 times for `none` and for `sparse`. For `dense` it grows 137 times, because the longer text switches on more rules: four at 10 KB, five at 100 KB, and nine at 1 MB. The random characters of its fake keys hit short keywords of other rules, such as `sk`, `xox`, and `eyj`. That is also why a key on every tenth line costs 1.6 times one key at 1 MB, and not a third more.
 
-**The 1 MB tail**: the `none` p99 of 462 ms against a p95 of 124 ms is a few slow samples, most likely garbage collection on a 1 MB string. Everything else has a tight tail.
+**The tails are short.** In every row p99 is at most 1.4 times the median. At 1 MB the samples are few, 160 for `none`, 75 for `sparse`, and 41 for `dense`, so the upper percentiles there rest on a handful of runs.
 
-**The daemon's deadline.** `/v1/check` allows 200 ms plus 1 ms per 1024 chars, so 1224 ms for 1 MB. 1 MB with one key and ordinary words takes 1241 ms at p50 here, so a text that large gets `503` about half the time, and `dense` always. The plan's earlier figure of 350 ms for 1 MB came from text with no keyword hits. Open for the user: raise the slope to 2 ms per 1024 chars, or accept that texts near the limit can miss. A clipboard of 1 MB is rare; a 100 KB one takes 90 ms against a 300 ms deadline.
+**The daemon's deadline.** `/v1/check` allows 200 ms plus 1 ms per 1024 chars, so 1224 ms for 1 MB. On this machine the slowest 1 MB text, `dense`, takes 604 ms at p99, half of the deadline, and a 100 KB one takes 56 ms against 300 ms. That margin belongs to this machine. Older Apple silicon has not been measured, and a JVM that has just started is slower than these warm numbers, so the plan's open question stands: raise the slope to 2 ms per 1024 chars, or accept that a text near the limit can get `503` on a slower Mac. A clipboard of 1 MB is rare.
 
 ## `/v1/check` over loopback
 
@@ -51,16 +51,16 @@ Sample time, 2 forks, 5 warm-up and 10 measured iterations of 1 s each. The inpu
 java -cp core/core-bench/target/benchmarks.jar dev.tinted.bench.LoopbackLatency 2000 10240
 ```
 
-A daemon started in-process in a temp directory, the JDK `HttpClient` on one kept-alive HTTP/1.1 connection, 3000 warm-up requests, then 2000 timed ones. The same generated text as above.
+A daemon started in-process in a temp directory, the JDK `HttpClient` on one kept-alive HTTP/1.1 connection, 3000 warm-up requests, then 2000 timed ones. The text comes from the same generator, with another seed. Each payload was run three times, and the table gives the slowest of the three runs, judged by the p95 of `dense`.
 
 | Payload | Secrets | p50 ms | p95 ms | p99 ms |
 | --- | --- | --- | --- | --- |
-| 1 KB | none | 0.46 | 0.61 | 0.75 |
-| 1 KB | dense | 1.54 | 1.72 | 1.95 |
-| 10 KB | none | 1.68 | 1.96 | 2.36 |
-| 10 KB | dense | 14.64 | 15.20 | 15.88 |
+| 1 KB | none | 0.23 | 0.37 | 0.47 |
+| 1 KB | dense | 0.47 | 0.60 | 0.68 |
+| 10 KB | none | 1.25 | 1.56 | 1.89 |
+| 10 KB | dense | 4.23 | 4.50 | 5.04 |
 
-The trip through HTTP, JSON, and the daemon's thread pool adds about half a millisecond at 1 KB and two at 10 KB over the engine alone. The app polls the clipboard every 500 ms, so the poll interval, not the scan, is what a user waits on.
+Over the engine alone, the trip through HTTP, JSON, and the daemon's thread pool adds, at the median, about a tenth of a millisecond at 1 KB and up to half a millisecond at 10 KB. At p95 it adds between 0.2 and 0.55 ms. The app polls the clipboard every 500 ms, so the poll interval, not the scan, is what a user waits on.
 
 ## Detection quality over the fixtures
 
