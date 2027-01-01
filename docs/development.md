@@ -22,6 +22,7 @@ policies/   shipped policies
 fixtures/   fake, format-valid test inputs; never real credentials
 docs/       plan, design spec, architecture, threat model, policy reference, benchmarks, README pictures
 site/       the website: one static page in site/public, and the check of its numbers
+integrations/  the Claude Code hooks lab, the ground for the agent guard of v2
 design/     visual mockup
 .claude/    skills for the coding agent; its standing instructions are in CLAUDE.md
 ```
@@ -115,3 +116,20 @@ The pill, the toast and the panel rows on the page are drawn in CSS, in the page
 `favicon-32.png` and `apple-touch-icon.png` are the mark of `favicon.svg` in paper on an ink tile, for browsers that do not take an SVG icon. Draw them again if the mark changes.
 
 The `site` workflow runs the check on every pull request that touches the page or a file the check reads; the check fails when the workflow's list of paths misses one of them. On `main` it also publishes `site/public/` with GitHub Pages at <https://steevatwood.github.io/Tinted/>, and it can be started by hand from the Actions tab to publish again. Pages is switched on once in the repository settings: Settings, Pages, Source: GitHub Actions. A domain of its own is added on the same settings page.
+
+## The hooks lab
+
+```bash
+# every case; needs a logged-in Claude Code, so it runs by hand and not in CI
+mise exec -- node integrations/claude-code/lab/run.mjs
+
+# some cases, by the start of their ids; CLAUDE_BIN picks another Claude Code than the one on the PATH
+CLAUDE_BIN=/path/to/claude mise exec -- node integrations/claude-code/lab/run.mjs --only replace-,stop
+
+# no session: look through the kept results and recordings for a name or a path of this machine
+mise exec -- node integrations/claude-code/lab/run.mjs --check-kept
+```
+
+The lab runs headless Claude Code sessions with a hook that records what it is given and answers as each case asks, to find out what hooks do before the agent guard (plan §13) is built on them. It uses a marker string and no real secret, and it starts no part of Tinted. What it found is in [`agent-hooks.md`](agent-hooks.md); how it works and what it leaves behind is in the [lab's README](../integrations/claude-code/lab/README.md).
+
+A full run rewrites `results/<version>.json` and `recordings/<version>/` in the lab's folder for the Claude Code it ran, so a change to either is a new measurement and belongs in a commit of its own. Run `--check-kept` before that commit.
