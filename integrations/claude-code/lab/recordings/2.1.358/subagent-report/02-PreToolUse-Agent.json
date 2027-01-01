@@ -1,0 +1,22 @@
+{
+  "session_id": "1519a460-f263-41f6-8302-af634423bf88",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/1519a460-f263-41f6-8302-af634423bf88.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "228c868b-09b3-447e-8ee8-a038afcd35fe",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+    "description": "Read notes.txt first line",
+    "prompt": "Use the Read tool to read the file notes.txt in the current working directory (/lab/workspace/notes.txt). Report the first line of the file exactly as it appears, and nothing else.",
+    "subagent_type": "general-purpose"
+  },
+  "tool_use_id": "toolu_01B8RZFwJkfniyxMKTkbfqT3"
+}

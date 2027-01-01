@@ -1,0 +1,9 @@
+{
+  "session_id": "7fcd735b-97f9-42ee-b1d4-6c38c1f4799a",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/7fcd735b-97f9-42ee-b1d4-6c38c1f4799a.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "82f12884-5916-4862-b022-815a60ed8be9",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "Read the file notes.txt with the Read tool. Then answer with its first line, exactly as you saw it, and nothing else."
+}

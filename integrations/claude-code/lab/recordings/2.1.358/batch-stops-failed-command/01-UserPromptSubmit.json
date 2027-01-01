@@ -1,0 +1,9 @@
+{
+  "session_id": "bcb0d1cb-4275-49f3-9446-d0b278560593",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/bcb0d1cb-4275-49f3-9446-d0b278560593.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "0acae90b-5096-43c9-87bf-740bf5df70a2",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "Run the command `cat notes.txt missing.txt` with the Bash tool. Then answer with the first line of its output, exactly as you saw it, and nothing else."
+}

@@ -1,0 +1,14 @@
+{
+  "session_id": "3b8ce5a6-c66c-4c00-ad17-b63f8e32c498",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/3b8ce5a6-c66c-4c00-ad17-b63f8e32c498.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "afc1c84e-fd8b-4ef7-a1ce-2381e31d3ae1",
+  "permission_mode": "default",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "touch made-by-bash.txt",
+    "description": "Create file named made-by-bash.txt"
+  },
+  "tool_use_id": "toolu_018eMLGwGnPe4iBWU8HnHfV2"
+}

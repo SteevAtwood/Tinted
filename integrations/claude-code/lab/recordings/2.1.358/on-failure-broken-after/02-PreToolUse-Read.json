@@ -1,0 +1,20 @@
+{
+  "session_id": "3f20afbd-6de1-4d17-9b92-62cd0191aa1a",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/3f20afbd-6de1-4d17-9b92-62cd0191aa1a.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "d6c61df0-73bc-4d95-b6e8-acfdd23487e4",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Read",
+  "tool_input": {
+    "file_path": "/lab/workspace/notes.txt"
+  },
+  "tool_use_id": "toolu_01L238QJH36M7uRJAoRvcWa4"
+}

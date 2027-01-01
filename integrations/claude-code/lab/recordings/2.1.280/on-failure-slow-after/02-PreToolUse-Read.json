@@ -1,0 +1,13 @@
+{
+  "session_id": "891c6aed-eabc-4ee8-bb9b-a67cc3ea3e35",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/891c6aed-eabc-4ee8-bb9b-a67cc3ea3e35.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "ade2edda-7e62-4741-afa3-99abfdb73c79",
+  "permission_mode": "default",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Read",
+  "tool_input": {
+    "file_path": "/lab/workspace/notes.txt"
+  },
+  "tool_use_id": "toolu_013mjPUqpt3pVfwtMm9CEZsW"
+}

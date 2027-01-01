@@ -1,0 +1,9 @@
+{
+  "session_id": "53b05ee2-ae9c-4a8b-a7af-134bf54ed2cd",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/53b05ee2-ae9c-4a8b-a7af-134bf54ed2cd.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "cf1dbb9a-c25c-4952-97fb-984a927e478c",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "Use the Grep tool to search for the pattern LAB- in the file notes.txt, with output_mode set to \"content\". Then answer with the matching line, exactly as you saw it, and nothing else."
+}

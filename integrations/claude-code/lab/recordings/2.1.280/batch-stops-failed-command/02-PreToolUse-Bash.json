@@ -1,0 +1,13 @@
+{
+  "session_id": "10512b2b-0e29-4e77-abc4-e8a580b8b36a",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/10512b2b-0e29-4e77-abc4-e8a580b8b36a.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "dce325ac-eb0d-43a7-8fc4-e122630667c9",
+  "permission_mode": "default",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "cat notes.txt missing.txt"
+  },
+  "tool_use_id": "toolu_01EibDiDARx8msyRfZ5pwAJH"
+}

@@ -1,0 +1,22 @@
+{
+  "session_id": "efc4e230-7389-44d7-a0d7-cb0d41234b4e",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/efc4e230-7389-44d7-a0d7-cb0d41234b4e.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "af9856b7-43ad-416a-9304-c24e1809e5ba",
+  "permission_mode": "default",
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "cat notes.txt",
+    "description": "Read contents of notes.txt file"
+  },
+  "tool_response": {
+    "stdout": "LAB-ORIGINAL-4821 is the first line of the lab note.\nThe second line holds nothing.",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false,
+    "noOutputExpected": false
+  },
+  "tool_use_id": "toolu_01P12nWapurDGFdsTmx63dcE",
+  "duration_ms": 125
+}

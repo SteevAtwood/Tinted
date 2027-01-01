@@ -1,0 +1,25 @@
+{
+  "session_id": "8726e755-08ed-4ec0-82dc-af230da15010",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/8726e755-08ed-4ec0-82dc-af230da15010.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "1ed8f532-fdd6-4f23-bfa5-e21fc5564fb6",
+  "permission_mode": "default",
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+    "description": "Read notes.txt and report first line",
+    "prompt": "Read the file notes.txt from the current working directory and report the first line exactly as it appears. Just give me the first line, nothing else."
+  },
+  "tool_response": {
+    "isAsync": true,
+    "status": "async_launched",
+    "agentId": "afaddf4cc6835ecc8",
+    "description": "Read notes.txt and report first line",
+    "resolvedModel": "claude-haiku-4-5-20251001",
+    "prompt": "Read the file notes.txt from the current working directory and report the first line exactly as it appears. Just give me the first line, nothing else.",
+    "outputFile": "/private/tmp/claude-501/-lab-workspace/8726e755-08ed-4ec0-82dc-af230da15010/tasks/afaddf4cc6835ecc8.output",
+    "canReadOutputFile": true
+  },
+  "tool_use_id": "toolu_01YESGH7ss91LRtGarGUA7oA",
+  "duration_ms": 3
+}

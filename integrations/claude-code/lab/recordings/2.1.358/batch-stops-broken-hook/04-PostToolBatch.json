@@ -1,0 +1,25 @@
+{
+  "session_id": "c56d8c5a-89be-4590-980a-af763b429e7e",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/c56d8c5a-89be-4590-980a-af763b429e7e.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "83def2d9-2695-4839-a71d-670ab947db07",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PostToolBatch",
+  "tool_calls": [
+    {
+      "tool_name": "Read",
+      "tool_input": {
+        "file_path": "/lab/workspace/notes.txt"
+      },
+      "tool_use_id": "toolu_01RpgaPTXxLDjHeNztgvVYWX",
+      "tool_response": "1\tLAB-ORIGINAL-4821 is the first line of the lab note.\n2\tThe second line holds nothing.\n3\t"
+    }
+  ]
+}

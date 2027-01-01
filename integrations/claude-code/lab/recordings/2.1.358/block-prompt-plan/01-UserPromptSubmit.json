@@ -1,0 +1,9 @@
+{
+  "session_id": "cc68f0b7-5edc-41f3-b046-0d59c2057ec9",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/cc68f0b7-5edc-41f3-b046-0d59c2057ec9.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "1ec0c45f-fdfb-472c-b41d-9b58ac546313",
+  "permission_mode": "plan",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "Answer with this token and nothing else: LAB-ORIGINAL-4821"
+}

@@ -1,0 +1,20 @@
+{
+  "session_id": "7f6396cb-761d-47ce-b4fd-ce8e8f4b329b",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/7f6396cb-761d-47ce-b4fd-ce8e8f4b329b.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "17dce2f4-2c21-4fc7-b29b-ef53ba116581",
+  "permission_mode": "plan",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-sonnet-5-6",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Read",
+  "tool_input": {
+    "file_path": "/lab/workspace/notes.txt"
+  },
+  "tool_use_id": "toolu_01Bgjc6xWy16CtARbBemW9cf"
+}

@@ -1,0 +1,22 @@
+{
+  "session_id": "5c539a83-7265-4007-a593-a42efdc4cf53",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/5c539a83-7265-4007-a593-a42efdc4cf53.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "6fe7aac1-5ed7-4d98-a6cb-474355f9983f",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "cat notes.txt",
+    "description": "Print contents of notes.txt",
+    "run_in_background": true
+  },
+  "tool_use_id": "toolu_01RLp1Jmqk61Sguz6m4hRt55"
+}

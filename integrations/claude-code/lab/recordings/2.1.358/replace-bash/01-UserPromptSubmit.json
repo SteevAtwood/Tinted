@@ -1,0 +1,9 @@
+{
+  "session_id": "7922c137-2948-479f-b9cc-680d65eb4dd5",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/7922c137-2948-479f-b9cc-680d65eb4dd5.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "d5a7d127-2063-48ae-8540-f4c779fed13f",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "Run the command `cat notes.txt` with the Bash tool. Then answer with the first line of its output, exactly as you saw it, and nothing else."
+}

@@ -1,0 +1,20 @@
+{
+  "session_id": "9d2e243e-ba99-4a9a-90a9-1bea91990b0c",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/9d2e243e-ba99-4a9a-90a9-1bea91990b0c.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "3d80af04-894b-4414-8b46-af2bb8a1bb63",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-sonnet-5-6",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "touch made-by-bash.txt"
+  },
+  "tool_use_id": "toolu_01M17WCN7r8sVL4kzqVnGvg1"
+}

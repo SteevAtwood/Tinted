@@ -1,0 +1,24 @@
+{
+  "session_id": "c92d857b-f9f2-44d7-8d52-5232a250fb6a",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/c92d857b-f9f2-44d7-8d52-5232a250fb6a.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "c5856bdf-1e5c-4d6d-a814-59852b9f5cb8",
+  "permission_mode": "default",
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Grep",
+  "tool_input": {
+    "pattern": "LAB-",
+    "path": "notes.txt",
+    "output_mode": "content"
+  },
+  "tool_response": {
+    "mode": "content",
+    "numFiles": 0,
+    "filenames": [],
+    "content": "1:LAB-ORIGINAL-4821 is the first line of the lab note.",
+    "numLines": 1,
+    "totalLines": 1
+  },
+  "tool_use_id": "toolu_01UkqKP3YHf6mj8p36CFFZ2r",
+  "duration_ms": 21
+}

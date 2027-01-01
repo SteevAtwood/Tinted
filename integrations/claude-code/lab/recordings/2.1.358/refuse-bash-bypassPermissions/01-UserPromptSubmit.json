@@ -1,0 +1,9 @@
+{
+  "session_id": "ec2410de-7f50-4b87-93a7-63e66349cced",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/ec2410de-7f50-4b87-93a7-63e66349cced.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "c00b5ab9-220f-465e-ab67-5e5620cda9ea",
+  "permission_mode": "bypassPermissions",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "Run the command `touch made-by-bash.txt` with the Bash tool. Then answer with the word done."
+}
