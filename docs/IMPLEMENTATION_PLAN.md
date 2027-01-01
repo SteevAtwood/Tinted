@@ -1,6 +1,6 @@
 # Tinted — Implementation Plan
 
-> This document is the source of truth for building Tinted v1.
+> This document is the source of truth for building Tinted: v1 in §1 to §12, v2 in §13.
 > Work **one phase at a time**, in order. At the end of each phase, run the
 > phase's acceptance checks, summarize what was done, and **stop for review** before
 > starting the next phase. Do not implement anything marked "out of scope".
@@ -19,8 +19,8 @@ tokens, passwords, private keys) to the model.
   secrets, a small always-on-top pill (Cluely-style) lights up and offers to replace the
   clipboard with a **redacted** version (secrets → placeholders).
 - A global hotkey toggles protection: **blue = ON**, **grey = OFF**, **red = core unavailable**.
-- v2 (later, not now) adds a local proxy for Claude Code as a second "sensor" plugged into
-  the same core and UI.
+- v2 (planned in §13) adds a second "sensor" plugged into the same core and UI: Claude Code's
+  hooks, so that what the agent reads by itself is checked too.
 
 ### Personas / scope
 - Single user, personal machine, macOS first (architecture must stay cross-platform).
@@ -558,6 +558,8 @@ AC
   reports no violation.
 - A push to `main` publishes the page at the repository's GitHub Pages address.
 
+Phases 9 to 14 are v2. They are in §13.4.
+
 ---
 
 ## 10. Testing strategy (summary)
@@ -573,6 +575,8 @@ AC
 | Website | numbers and wording on the page against their sources; no script, nothing from another host | node:test |
 | Perf | JMH + loopback latency | JMH, small Java harness |
 
+v2 adds layers of its own, listed in §13.5.
+
 ---
 
 ## 11. Threat model & limitations (the full account is `docs/threat-model.md`)
@@ -580,7 +584,7 @@ AC
 Protects against: accidental copy-paste of secrets into any AI tool by the user.
 
 Does **not** protect against:
-- Content the AI agent reads by itself (files, command output) — that is v2 (proxy).
+- Content the AI agent reads by itself (files, command output) — that is v2 (§13).
 - Text typed manually (not via clipboard) — v1.5 (Accessibility) may partially cover it.
 - Novel or transformed secrets not matched by rules; regex-based detection has misses and false positives.
 - A user who turns protection off; malware with the user's privileges; other local apps
@@ -599,10 +603,8 @@ the pill shows the error state while it happens.
 ## 12. Later (do not build now)
 
 - **v1.5** — Accessibility-API reading of the focused input field in selected apps.
-- **v2** — Local proxy for Claude Code via `ANTHROPIC_BASE_URL` (works with subscription
-  login; must forward `authorization` and `anthropic-beta` headers, stream SSE, never log
-  the OAuth token). Plugs into the same `GuardEngine` as `Source.PROXY` and inspects
-  `tool_result` blocks — what the agent reads by itself.
+- Agents other than Claude Code (Cursor, Codex CLI, Gemini CLI): one adapter each on the endpoint
+  of §13.
 - Browser extension for claude.ai / chatgpt.com.
 - A settings window in place of `settings.json`, where the user picks both shortcuts.
 - The app in the website's look: ink, paper, and a neutral grey in place of the blue.
@@ -611,3 +613,245 @@ the pill shows the error state while it happens.
   are open. Likely shape: IBAN and card numbers with checksum validation, email and phone as
   WARN only. Names and addresses cannot be caught reliably by rules, so a local client list is
   the likely option. Tinted stays a guardrail against accidental paste, not a compliance tool.
+
+---
+
+## 13. v2: the agent guard (Claude Code hooks)
+
+> Planned on 2027-01-01. Nothing in this section is built. Its phases run in order, each on the
+> maintainer's word, with the same stop for review as in v1.
+
+### 13.1 What it adds, and why hooks
+
+v1 watches what the user copies. It does not see what an AI agent takes in by itself: a file it
+opens, the output of a command it runs, a prompt typed straight into it. v2 puts Tinted on that
+path for Claude Code.
+
+- Claude Code asks the Tinted daemon before a prompt is sent and around every tool call.
+- The daemon answers with one of four verdicts: pass, replace the secrets with placeholders in
+  what the model gets, refuse this one action, or stop the agent.
+- The pill shows what happened, with the same feed, toast, and Allow this as for the clipboard.
+
+The sensor is Claude Code's hooks, and not the local proxy this plan named before:
+
+- A hook sees an action before it runs and can refuse it. A proxy sees only what is already on its
+  way to the API.
+- A hook is a documented extension point. A proxy would have to carry the subscription's OAuth
+  token through Tinted.
+- The price: the guard covers Claude Code only, and only while its hooks are installed.
+
+It stays a guardrail against accidents, as v1 is. An agent that sets out to get around it can: it
+runs with the user's rights.
+
+### 13.2 What the design rests on
+
+From the Claude Code hooks reference as read on 2027-01-01, for version 2.1.280. The field names
+are also present in the installed program. How they behave is not taken on trust: Phase 9 checks
+every row on a live session before anything is built on it.
+
+| The design needs | Hook and field | In the docs |
+|---|---|---|
+| To refuse an action before it runs | `PreToolUse`: `hookSpecificOutput.permissionDecision: "deny"`, `permissionDecisionReason` | yes |
+| To replace what the model gets from a built-in tool | `PostToolUse`: `hookSpecificOutput.updatedToolOutput`, in the shape of the tool's own output | yes |
+| The same for an MCP tool | the same field; `updatedMCPToolOutput` is the older one, for MCP tools only | yes |
+| To stop the agent | `continue: false` with `stopReason`, beside the refusal | yes |
+| To block a prompt without echoing it | `UserPromptSubmit`: `decision: "block"`, `suppressOriginalPrompt` | yes |
+| A hook that fails closed | the handler option `onFailure: "block"` | yes |
+| To reach users | a plugin with `hooks/hooks.json`; `CLAUDE_PLUGIN_ROOT` | yes |
+| Hooks inside subagents and in the IDE extension | the same hooks apply | yes |
+| Hooks in `bypassPermissions` and in auto mode | | **not said** |
+| What the agent does after a refusal | | **not said** |
+| What the transcript keeps after an output was replaced, and what a resumed session sends | | **not said** |
+| A file attached to a prompt with `@` | | **not said** |
+
+### 13.3 Design
+
+```
+Claude Code ── hook input (JSON on stdin) ──▶ tinted-hook ── POST /v1/agent/hook ──▶ daemon
+            ◀── hook output (JSON) ─────────              ◀── the verdict, as hook output ──
+                                                                        │ AuditEvent, source AGENT
+                                                                        ▼
+                                                                  app: pill, feed, toast
+```
+
+**The plugin**, `integrations/claude-code/`. Its `hooks/hooks.json` registers one command for
+`UserPromptSubmit`, `PreToolUse`, and `PostToolUse`, for every tool. The command is `tinted-hook`, a
+POSIX shell script of a few lines: it pipes the hook's input to the daemon with `curl` and prints
+the answer. It holds no logic and parses no JSON. The daemon writes a curl config file beside
+`daemon.json`, mode `0600`, with its address and token, and the script passes that file to `curl`.
+macOS ships `sh` and `curl`, so the plugin installs nothing. Claude Code can also post a hook
+straight to a URL (`type: "http"`); that is not used, because the daemon's port and token change at
+every start, and an http hook takes them from the settings file or from the environment.
+
+**The daemon** gets `POST /v1/agent/hook`, with the auth, limits, and deadline of `/v1/check`. The
+body is the hook input as Claude Code sends it, and the answer is the hook output as Claude Code
+expects it. One adapter, `ClaudeCodeHooks`, is the only code that knows that JSON: it turns the
+input into the texts to scan, and the engine's decision into the answer. Another agent later is
+another adapter. `Source.PROXY`, which nothing uses, becomes `Source.AGENT`.
+
+**What is looked at, and what a finding does.** The policy's action for a finding decides, as it
+does for the clipboard: `REDACT` replaces, `WARN` passes and is shown, and text that could not be
+scanned is withheld.
+
+| When | What is looked at | On a finding |
+|---|---|---|
+| A prompt is submitted | the prompt | the prompt is blocked; the message names the kinds, not the values |
+| A tool has run: `Read`, `Bash`, `Grep`, an MCP tool, any other | every string in the tool's output | each secret is replaced with its placeholder; the rest of the output and its shape stay |
+| `Write`, `Edit`, or `Bash` is about to run | the new text or the command, for Tinted placeholders | the call is refused: a placeholder written to a file would replace the real value with its label |
+| `Bash` is about to run (Phase 13) | the command, against the command rules | the call is refused, or the agent is stopped |
+
+- **Replacing is the default, stopping is a setting.** With the secret replaced the agent can go on
+  working, so nothing has to stop. `agentGuard.onSecret: "stop"` refuses and ends the turn instead,
+  for a user who wants to look first. Command rules (Phase 13) choose per rule.
+- **Pause.** Mode `OFF` pauses the agent guard too: the endpoint answers pass without scanning, as
+  `/v1/check` does. One switch, one state on the pill.
+- **When Tinted is not running,** the script answers by itself, since there is no daemon to ask. By
+  default it lets the action through and Claude Code shows a warning that nothing is being checked.
+  With the plugin option `whenDown: block` it refuses instead. A guard that stops all work when its
+  app is closed gets uninstalled, and a guard that fails silently protects nothing; hence the
+  warning.
+- **What is recorded.** As before, never the text. An agent event adds the agent's name, the hook
+  event, the tool's name, a short hash of the session id, and for a file its path relative to the
+  project. A path is scanned like any other text, and a path with a finding is not recorded. This
+  widens the list of metadata in the hard rule of `CLAUDE.md` by those five fields; the rule
+  changes in the same pull request as Phase 10.
+- **Cost.** One hook call is a process start, a loopback request, and a scan. The target is p95
+  under 50 ms for a 10 KB output on the machine of `docs/benchmarks.md`, measured in Phase 11.
+
+### 13.4 Phases
+
+#### Phase 9 — What the hooks really do
+Tasks
+- A lab in `integrations/claude-code/lab/`: a project folder with fake secrets, hooks that only
+  record what they receive and answer from a table, and a script that drives headless Claude Code
+  (`claude -p`) through a fixed list of prompts, in a scratch directory, with only the tools under
+  test allowed. It needs a logged-in Claude Code, so it runs by hand and not in CI; a run costs a
+  few short model turns.
+- For `UserPromptSubmit`, `PreToolUse`, and `PostToolUse`, in each permission mode (default,
+  `acceptEdits`, `bypassPermissions`, auto): does the hook fire, and does a refusal hold.
+- Does `updatedToolOutput` change what the model gets from `Read`, `Bash`, `Grep`, and an MCP tool;
+  what the transcript on disk holds afterwards; what a resumed session sends.
+- What the agent does after a refusal, and after `continue: false`. Whether hooks fire inside a
+  subagent. Which hook, if any, sees a file attached to a prompt with `@`.
+- What a failing or slow hook does, with and without `onFailure: "block"`. What a hook that does
+  nothing costs in time.
+- The answers go to `docs/agent-hooks.md` as a table, with the Claude Code version. The recorded
+  hook inputs, fake data only, become the fixtures of Phase 10.
+
+AC
+- Every row of §13.2 is marked confirmed or refuted by a run that one command repeats.
+- If a row the design needs is refuted, this section is revised before Phase 10 starts. The known
+  fallback, should outputs not be replaceable: a `Read` is checked before it runs, by the daemon
+  reading the same lines of the file, and refused; a secret in command output stops the agent, and
+  the pill says that the key has to be rotated.
+
+#### Phase 10 — Daemon: the agent endpoint
+Tasks
+- `Source.AGENT`, the `ClaudeCodeHooks` adapter, and `POST /v1/agent/hook` as in §13.3.
+- Scan every string of a tool's output and put the placeholders in place, keeping the output's
+  shape. Block a prompt with a finding. Refuse `Write`, `Edit`, and `Bash` input that holds a
+  placeholder.
+- The audit event and the SSE event carry the agent fields of §13.3; `/v1/status` counts agent
+  checks apart from clipboard checks.
+- The curl config file beside `daemon.json`: written at start with mode `0600`, deleted at a clean
+  stop.
+
+AC
+- Golden tests: each recorded input of Phase 9 gives the expected hook output, for every event and
+  tool.
+- A tool output with a fixture key comes back equal to the input except for the replaced strings.
+- The leak test of Phase 3 runs over the agent suite too: no fixture secret in logs, audit, SSE,
+  exceptions, or `toString`.
+- Mode `OFF` → pass without scanning, by the counters. Wrong token → `401`. Output over the limit →
+  withheld, not an error.
+- `docs/benchmarks.md` gains the endpoint's p50, p95, and p99 for 1 KB and 10 KB outputs.
+
+#### Phase 11 — The Claude Code plugin
+Tasks
+- `integrations/claude-code/`: the plugin manifest, `hooks/hooks.json`, and `bin/tinted-hook`.
+- The answer when the daemon is not running or is slow, in both settings of `whenDown`.
+- `docs/install.md`: installing the plugin from this repository, and removing it.
+- CI: ShellCheck on the script, and a contract test that runs the script against a real daemon
+  with the recorded inputs. Claude Code itself is not in CI; it has no login there.
+
+AC
+- The lab of Phase 9, now with the plugin and a running Tinted: a fake key in a file reaches the
+  model as its placeholder, and a prompt with a fake key is blocked. Recorded in
+  `docs/manual-checks.md`.
+- Daemon stopped: the documented answer, in both settings.
+- The hook round trip for a 10 KB output has p95 under 50 ms on the benchmark machine; the number
+  is in `docs/benchmarks.md`.
+- `claude plugin validate` accepts the plugin.
+
+#### Phase 12 — The app shows the agent
+Tasks
+- Feed rows and toasts for agent events: the agent, the tool, the file, and the kinds found.
+  Allow this works on them as on clipboard rows.
+- A line in the tray menu: whether Claude Code has been heard from, and when.
+- `settings.json` gains `agentGuard` (`onSecret`); `DESIGN.md` gains the new rows and strings.
+
+AC
+- Playwright: a recorded hook input posted to the real daemon puts the row and the toast on the
+  pill, with no text of the input in the renderer.
+- The live check with Claude Code is in `docs/manual-checks.md`.
+
+#### Phase 13 — Command rules
+Tasks
+- A rule category `command`, matched against a `Bash` command before it runs: a recursive delete
+  outside the project, a forced push, a download piped into a shell, writes to disks and system
+  paths, and commands that touch Tinted's own files or Claude Code's hook settings.
+- Each rule says what a match does: refuse, or refuse and stop the agent. The agent is told why,
+  and the pill shows it.
+- These are patterns over the command text, not a shell parser. What they miss (variables,
+  aliases, a script that does the deleting) is listed in the threat model.
+
+AC
+- Every rule has at least two fixtures that must match and two that must not:
+  `rm -rf node_modules` inside the project passes, `rm -rf ~` does not.
+- Lab, in `bypassPermissions`: a delete of a scratch target outside the project is refused before
+  it runs, and the pill shows it.
+
+#### Phase 14 — Docs, website, release 0.2.0
+Tasks
+- Threat model: what the agent guard covers, and a table of the shapes that get past it (output
+  piped through `base64`, a file read through an interpreter, a secret split over two calls),
+  counted in the lab as the adversarial fixtures are for v1.
+- README, `architecture.md`, the website, and `CHANGELOG.md` describe v2; the release checklist
+  gains the plugin.
+- Version `0.2.0`, the dmg, the release.
+
+AC
+- The release checklist is green, the site check passes with the new facts, and the manual checks
+  are run and recorded.
+
+### 13.5 Tests v2 adds
+
+| Layer | What | Tool |
+|---|---|---|
+| Hook contract | recorded Claude Code hook inputs against expected hook outputs | JUnit 5, golden files |
+| Leak safety | the agent suite leaves no fixture secret in logs, audit, SSE, or exceptions | JUnit + log capture |
+| Script | `tinted-hook` against a real daemon: answers, daemon down, daemon slow, wrong token | node:test, ShellCheck |
+| App | feed rows, toast, and settings for agent events | Vitest, Playwright |
+| Command rules | per rule, at least two fixtures that match and two that do not | JUnit 5 parameterized |
+| Live agent | the lab: real Claude Code on fake secrets, in every permission mode | script, by hand |
+| Evasion | shapes that hide a secret from the guard, caught and missed | lab + fixtures |
+| Perf | endpoint latency, and the whole hook round trip | loopback harness, timed loop |
+
+### 13.6 What v2 does not do
+
+- Agents other than Claude Code. Each needs its own adapter (§12).
+- A secret the model already has: typed before the plugin was installed, or kept in the
+  conversation from an earlier turn.
+- Text that reaches the model without a hook seeing it. Which paths those are is one of the
+  questions of Phase 9 (`@` attachments, memory files).
+- Images and screenshots.
+- An agent that works against the guard. It refuses the obvious routes (Phase 13) and lists the
+  rest.
+
+### 13.7 Open, for the maintainer's review
+
+1. When Tinted is not running: warn and let through (proposed), or refuse.
+2. File paths in the feed and the audit log: yes, relative to the project (proposed), which needs
+   the line in `CLAUDE.md`; or the tool's name only.
+3. One pause switch for the clipboard and the agent (proposed), or one each.
+4. Command rules as Phase 13 (proposed), after the pieces they stand on, or earlier.
