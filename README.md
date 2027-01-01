@@ -6,7 +6,7 @@ A local screen protector for AI tools. Tinted watches what you copy, and when th
 
 Everything runs on your Mac. Tinted sends nothing anywhere: no servers, no accounts, no telemetry.
 
-**[Download for macOS](../../releases/latest)** · [Install guide](docs/install.md) · [What changed](CHANGELOG.md)
+**[Download for macOS](../../releases/latest)** · [Install guide](docs/install.md) · [What changed](CHANGELOG.md) · [Website](https://steevatwood.github.io/Tinted/)
 
 ## What it does
 
