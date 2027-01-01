@@ -1,0 +1,27 @@
+{
+  "session_id": "53b05ee2-ae9c-4a8b-a7af-134bf54ed2cd",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/53b05ee2-ae9c-4a8b-a7af-134bf54ed2cd.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "cf1dbb9a-c25c-4952-97fb-984a927e478c",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PostToolBatch",
+  "tool_calls": [
+    {
+      "tool_name": "Grep",
+      "tool_input": {
+        "pattern": "LAB-",
+        "path": "notes.txt",
+        "output_mode": "content"
+      },
+      "tool_use_id": "toolu_01MQw7vw1t3m3Kr2D9UgYP4m",
+      "tool_response": "1:LAB-REPLACED-0000 is the first line of the lab note."
+    }
+  ]
+}

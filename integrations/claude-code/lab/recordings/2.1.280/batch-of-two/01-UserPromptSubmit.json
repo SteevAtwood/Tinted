@@ -1,0 +1,9 @@
+{
+  "session_id": "1fb4ee98-ba88-4f84-8d21-bb6c522c178a",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/1fb4ee98-ba88-4f84-8d21-bb6c522c178a.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "b1ba73b9-ef35-4e4a-bc88-83fdf444ce05",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "Read the files notes.txt and other.txt with the Read tool: two tool calls, both in one message, so that they run at once. Then answer with the word done."
+}

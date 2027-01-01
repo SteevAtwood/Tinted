@@ -1,0 +1,23 @@
+{
+  "session_id": "367219fd-ba08-4f58-9077-9e7c07749227",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/367219fd-ba08-4f58-9077-9e7c07749227.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "1ace909c-7da1-4344-992f-0519b645d1bf",
+  "permission_mode": "default",
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "cat notes.txt",
+    "run_in_background": true
+  },
+  "tool_response": {
+    "stdout": "",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false,
+    "noOutputExpected": false,
+    "backgroundTaskId": "bjaqi8pgi"
+  },
+  "tool_use_id": "toolu_01Qj1zz8PWoZRs9MWkntgvJQ",
+  "duration_ms": 112
+}

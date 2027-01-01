@@ -1,0 +1,21 @@
+{
+  "session_id": "ec2410de-7f50-4b87-93a7-63e66349cced",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/ec2410de-7f50-4b87-93a7-63e66349cced.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "c00b5ab9-220f-465e-ab67-5e5620cda9ea",
+  "permission_mode": "bypassPermissions",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "touch made-by-bash.txt",
+    "description": "Create empty file made-by-bash.txt in working directory"
+  },
+  "tool_use_id": "toolu_01TvqRu7McxxpBYH8hgY9414"
+}

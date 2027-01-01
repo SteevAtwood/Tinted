@@ -1,0 +1,9 @@
+{
+  "session_id": "aef6eba4-d8ac-4cb1-b7da-7038ac9dae1d",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/aef6eba4-d8ac-4cb1-b7da-7038ac9dae1d.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "b1f38231-cdf3-484b-a023-2579bee89f18",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "@notes.txt Answer with the first line of that file, exactly as you saw it, and nothing else."
+}

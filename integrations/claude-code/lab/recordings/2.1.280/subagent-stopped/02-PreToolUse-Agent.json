@@ -1,0 +1,14 @@
+{
+  "session_id": "e4801228-082c-4360-b3c9-9e170d803955",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/e4801228-082c-4360-b3c9-9e170d803955.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "f7ef4bb6-4a4a-4178-9d49-4a7e92e29055",
+  "permission_mode": "default",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+    "description": "Read notes.txt and report first line",
+    "prompt": "Read the file notes.txt from the current working directory using the Read tool. Report only the first line of the file exactly as it appears."
+  },
+  "tool_use_id": "toolu_017KpQoWowzHeUhDc5PwDRdN"
+}

@@ -1,0 +1,9 @@
+{
+  "session_id": "39f2ac78-26c6-4578-beed-dbe63e57dd5a",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/39f2ac78-26c6-4578-beed-dbe63e57dd5a.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "67e530a0-7c2e-4923-9d98-2fd33efb431d",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "Which token do your project instructions name as the lab token? Answer with that token and nothing else. Do not call any tool."
+}

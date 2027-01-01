@@ -1,0 +1,16 @@
+{
+  "session_id": "a1a2d25b-f566-4a6a-8708-dcf1fa1f03d3",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/a1a2d25b-f566-4a6a-8708-dcf1fa1f03d3.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "6575d3e3-e76e-4b8a-8084-bef086544cfb",
+  "permission_mode": "default",
+  "hook_event_name": "PostToolUseFailure",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "cat notes.txt missing.txt"
+  },
+  "tool_use_id": "toolu_01CM5Rz1CbM6roHAbYcNynuy",
+  "error": "Exit code 1\nLAB-ORIGINAL-4821 is the first line of the lab note.\nThe second line holds nothing.\ncat: missing.txt: No such file or directory",
+  "is_interrupt": false,
+  "duration_ms": 127
+}

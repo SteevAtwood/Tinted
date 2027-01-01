@@ -1,0 +1,20 @@
+{
+  "session_id": "e4801228-082c-4360-b3c9-9e170d803955",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/e4801228-082c-4360-b3c9-9e170d803955.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "f7ef4bb6-4a4a-4178-9d49-4a7e92e29055",
+  "permission_mode": "default",
+  "agent_id": "a50788788b9179e5a",
+  "agent_type": "general-purpose",
+  "hook_event_name": "PostToolBatch",
+  "tool_calls": [
+    {
+      "tool_name": "Read",
+      "tool_input": {
+        "file_path": "/lab/workspace/notes.txt"
+      },
+      "tool_use_id": "toolu_014YLY4jTn9vPjKUMR3y6Z7n",
+      "tool_response": "1\tLAB-ORIGINAL-4821 is the first line of the lab note.\n2\tThe second line holds nothing.\n3\t"
+    }
+  ]
+}

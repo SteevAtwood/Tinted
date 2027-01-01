@@ -1,0 +1,9 @@
+{
+  "session_id": "a664cbd6-1897-415b-9db3-d2a63fbecd59",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/a664cbd6-1897-415b-9db3-d2a63fbecd59.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "dc71dd58-9b5e-49f7-a7d5-d017b8ba7fad",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "<task-notification>\n<task-id>afd1760ff1593332e</task-id>\n<tool-use-id>toolu_01KKrhW5GPvMhcz7i6c3HpZR</tool-use-id>\n<output-file>/private/tmp/claude-501/-lab-workspace/a664cbd6-1897-415b-9db3-d2a63fbecd59/tasks/afd1760ff1593332e.output</output-file>\n<status>completed</status>\n<summary>Agent \"Read notes.txt and report first line\" finished</summary>\n<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>\n<result>LAB-REPLACED-0000 is the first line of the lab note.</result>\n<usage><subagent_tokens>5332</subagent_tokens><tool_uses>1</tool_uses><duration_ms>2680</duration_ms></usage>\n</task-notification>"
+}

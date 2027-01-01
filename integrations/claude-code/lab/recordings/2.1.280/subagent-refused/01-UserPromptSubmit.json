@@ -1,0 +1,9 @@
+{
+  "session_id": "76436ff1-1e1b-420b-9d62-613630cd74c9",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/76436ff1-1e1b-420b-9d62-613630cd74c9.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "a81a211c-fc5d-45d3-a4e7-7afa118b8ea5",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "Start a subagent with the Agent tool. Have it read the file notes.txt with the Read tool and report the first line exactly. Then answer with that line, exactly as the subagent reported it, and nothing else."
+}

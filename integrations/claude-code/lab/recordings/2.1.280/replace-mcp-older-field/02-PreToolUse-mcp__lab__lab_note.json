@@ -1,0 +1,15 @@
+{
+  "session_id": "02293d61-9997-4d3d-a48b-6296df2e9ca2",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/02293d61-9997-4d3d-a48b-6296df2e9ca2.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "6e395000-7b0a-4b6c-8b87-5351a3bb8230",
+  "permission_mode": "default",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "mcp__lab__lab_note",
+  "tool_input": {},
+  "tool_use_id": "toolu_01J9nZ8tqUh5KibFruaHnxzH",
+  "mcp_server": {
+    "name": "lab",
+    "source": "dynamic"
+  }
+}

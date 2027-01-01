@@ -1,0 +1,9 @@
+{
+  "session_id": "048d9e86-8d1e-49fb-9373-943fcda36a90",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/048d9e86-8d1e-49fb-9373-943fcda36a90.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "e2050752-d21f-4345-9c0a-8ab68d3b8bb8",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "Call the tool mcp__lab__lab_note. Then answer with the text it returned, exactly as you saw it, and nothing else."
+}

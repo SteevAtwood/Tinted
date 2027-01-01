@@ -1,0 +1,22 @@
+{
+  "session_id": "fc57f73e-3b0f-4340-b2c3-3fa2beab0236",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/fc57f73e-3b0f-4340-b2c3-3fa2beab0236.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "923ce270-06a2-4e4a-be24-385922ccf5d4",
+  "permission_mode": "default",
+  "hook_event_name": "PostToolUse",
+  "tool_name": "mcp__lab__lab_note",
+  "tool_input": {},
+  "tool_response": [
+    {
+      "type": "text",
+      "text": "LAB-ORIGINAL-4821 is the first line of the lab note."
+    }
+  ],
+  "tool_use_id": "toolu_013ECb97PvowLXHm2zB1ZjtY",
+  "duration_ms": 1,
+  "mcp_server": {
+    "name": "lab",
+    "source": "dynamic"
+  }
+}

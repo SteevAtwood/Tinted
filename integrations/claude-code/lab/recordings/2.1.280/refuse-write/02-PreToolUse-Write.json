@@ -1,0 +1,14 @@
+{
+  "session_id": "b1d48e0c-9b00-4246-b8bc-51129db39183",
+  "transcript_path": "/Users/lab/.claude/projects/-lab-workspace/b1d48e0c-9b00-4246-b8bc-51129db39183.jsonl",
+  "cwd": "/lab/workspace",
+  "prompt_id": "b10684ac-97fd-4870-bc0c-58b0ab25799b",
+  "permission_mode": "acceptEdits",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Write",
+  "tool_input": {
+    "file_path": "/lab/workspace/written.txt",
+    "content": "hello"
+  },
+  "tool_use_id": "toolu_01JkohSAqFgYLnd9Ppd3KKge"
+}
