@@ -21,6 +21,7 @@ rules/      detection rules: the gitleaks import, the curated rules, and the gen
 policies/   shipped policies
 fixtures/   fake, format-valid test inputs; never real credentials
 docs/       plan, design spec, architecture, threat model, policy reference, benchmarks, README pictures
+site/       the website: one static page in site/public, and the check of its numbers
 design/     visual mockup
 .claude/    skills for the coding agent; its standing instructions are in CLAUDE.md
 ```
@@ -89,3 +90,28 @@ cd app && mise exec -- npm run readme-images
 ```
 
 Tinted keeps its windows out of screen capture, so the pictures in the README cannot be screenshots. The script starts the built app with a temporary home and an in-memory clipboard, copies fake keys from `fixtures/`, has each window draw itself, and sets the results on a drawn desktop (`app/scripts/readmeImages.html`). It writes to `docs/images/`. A pill appears on the screen for about ten seconds while it runs. Placeholder ids differ from run to run: they are made with a salt kept in the app's home, and each run has its own.
+
+## Website
+
+```bash
+# preview on the loopback address; there is nothing to build
+python3 -m http.server 4173 --bind 127.0.0.1 --directory site/public
+
+# the page's numbers and wording against their sources, no script, nothing from another host
+mise exec -- node --test site/site.test.mjs
+
+# format, with the app's Prettier settings
+cd app && mise exec -- npx prettier --config .prettierrc.json --write ../site
+```
+
+`site/public/` is the whole website: one HTML file, one stylesheet, the icon in three forms, and two typefaces with their licenses. It runs no script and has no build step. The preview is at `http://127.0.0.1:4173/`.
+
+The page quotes numbers from this repository: how many rules there are, how many the default policy marks for replacing and how many it only flags, the version, the name of the dmg, the speed measured in `docs/benchmarks.md`. Each sits in an element with a `data-fact` attribute, and `site/site.test.mjs` compares it with its source and, where the wording carries the meaning, reads the words around it, so a change to the rules, the policy, the fixtures, the benchmarks or the app version fails CI until the page agrees. Two numbers have no source a test can read: the count of tests is held to the README's sentence, and the size of the dmg is updated by hand at a release.
+
+The markup is held to a short list of elements and attributes, which the test names, so that everything the page loads or links to is something the test reads. A new element or attribute is added to that list on purpose. A comment in the HTML fails the check, because the test reads the markup as text.
+
+The pill, the toast and the panel rows on the page are drawn in CSS, in the page's three colors: ink, paper and a neutral grey, with red kept for "Not protected". They are not pictures of the app, and the page says so once, beside the three states. Their wording is the app's: each label carries a `data-ui` attribute that names a string in `app/src/renderer/i18n/en.json`, and the test compares the two.
+
+`favicon-32.png` and `apple-touch-icon.png` are the mark of `favicon.svg` in paper on an ink tile, for browsers that do not take an SVG icon. Draw them again if the mark changes.
+
+The `site` workflow runs the check on every pull request that touches the page or a file the check reads; the check fails when the workflow's list of paths misses one of them. On `main` it also publishes `site/public/` with GitHub Pages at <https://steevatwood.github.io/Tinted/>, and it can be started by hand from the Actions tab to publish again. Pages is switched on once in the repository settings: Settings, Pages, Source: GitHub Actions. A domain of its own is added on the same settings page.

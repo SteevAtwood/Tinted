@@ -6,7 +6,7 @@ A local screen protector for AI tools. Tinted watches what you copy, and when th
 
 Everything runs on your Mac. Tinted sends nothing anywhere: no servers, no accounts, no telemetry.
 
-**[Download for macOS](../../releases/latest)** · [Install guide](docs/install.md) · [What changed](CHANGELOG.md)
+**[Download for macOS](../../releases/latest)** · [Install guide](docs/install.md) · [What changed](CHANGELOG.md) · [Website](https://steevatwood.github.io/Tinted/)
 
 ## What it does
 
@@ -56,7 +56,7 @@ flowchart LR
   app -- "kind and count, never text" --> ui["Pill, toast, panel"]
 ```
 
-- **Scans take linear time.** The rules run on RE2/J, which does not backtrack, so no text can make a scan hang. The daemon answers a 10 KB copy in 2 ms when it holds no secret and in 15 ms when it is full of them (p95 over loopback, on a 2019 Intel MacBook Pro).
+- **Scans take linear time.** The rules run on RE2/J, which does not backtrack, so no text can make a scan hang. The daemon answers 10 KB of code in under 2 ms with no secret in it and in under 5 ms with an AWS key on every tenth line (p95 over loopback). The cost follows the rules that the words of a text switch on, so other text can take longer.
 - **Secrets stay where they were found.** Logs, errors, events, and the audit file carry rule names, positions, and fingerprints, never text. A test captures everything the daemon emits and searches it for every fixture secret. The app's renderer is sandboxed and never receives clipboard text.
 - **The rules are measured, misses included.** 203 rules come from gitleaks and 15 were written for Tinted. They are scored against files that must match, files that must not, and 14 shapes made to slip past, of which Tinted catches 2.
 - **It is tested as a whole.** About 750 automated tests. The end-to-end ones start the real app with the real daemon, copy fake keys, kill the daemon, and check that the pill turns red and recovers. CI runs all of it on every pull request that touches the app or the core.

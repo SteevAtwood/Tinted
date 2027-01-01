@@ -26,6 +26,8 @@ CI does the same on an Apple silicon runner for every pull request and every pus
 ## What to check on the build machine
 
 - [ ] `app/dist/Tinted-<version>-<arch>.dmg` exists, and `shasum -a 256` of it is written down.
+- [ ] The website gives the size of the new dmg: the line under the download button in `site/public/index.html`. The version and the file name there are held to the app by `site/site.test.mjs`.
+- [ ] The release is published soon after the new version reaches `main`. That merge publishes the website again, and until the release is out the page names a dmg that its download button, which leads to the latest release, does not have yet.
 - [ ] `Tinted.app/Contents/Resources/jre/bin/java` is executable and `-version` says 21.
 - [ ] `Tinted.app/Contents/Resources/core/core-daemon.jar` is there.
 - [ ] `Contents/Info.plist` has `LSUIElement` true, so no Dock icon.

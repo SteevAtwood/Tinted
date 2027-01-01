@@ -20,7 +20,7 @@ Each row is a real gap, with the honest reason.
 | --- | --- |
 | Text the AI agent reads by itself: files, command output, tool results | Tinted v1 sees only the clipboard. This is v2, the local proxy. |
 | Text typed by hand | No sensor for it. v1.5 may read the focused field through the Accessibility API, and that has its own prompts and limits. |
-| A secret copied and pasted before Tinted's next tick | Tinted reads the clipboard every 500 ms. A paste inside that window carries the secret. Measured on an 8-core Intel i9, a check answers in a few milliseconds after the read, so the window is the poll interval, not the scan. |
+| A secret copied and pasted before Tinted's next tick | Tinted reads the clipboard every 500 ms. A paste inside that window carries the secret. A check answers in a few milliseconds after the read ([`benchmarks.md`](benchmarks.md)), so the window is the poll interval, not the scan. |
 | Other apps reading the clipboard before Clean | A secret stays in the clipboard until the user presses Clean or auto-clean replaces it. Clipboard managers, Universal Clipboard, and any app that reads the pasteboard can take it first. Auto-clean narrows this to the poll interval plus a scan, and does not close it. |
 | Secrets the rules do not know | Regex rules match formats. A new provider's key, a password that looks like a word, a key in a format gitleaks has no rule for: all missed. |
 | Obfuscated secrets | See the table below. Tinted scans the text as written. It does not decode base64, join split strings, strip zero-width characters, or fold look-alike letters. |

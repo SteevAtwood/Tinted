@@ -1,0 +1,102 @@
+name: site
+
+# The two lists of paths are the same, and hold every file site/site.test.mjs reads: the test
+# fails when one is missing here.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "rules/tinted-rules.json"
+      - "policies/default.json"
+      - "fixtures/manifest.json"
+      - "app/package.json"
+      - "app/scripts/buildJre.sh"
+      - "app/src/main/clipboardSensor.ts"
+      - "app/src/main/settings.ts"
+      - "app/src/renderer/view.ts"
+      - "app/src/renderer/i18n/en.json"
+      - "core/pom.xml"
+      - "docs/architecture.md"
+      - "docs/benchmarks.md"
+      - "docs/install.md"
+      - "docs/threat-model.md"
+      - "README.md"
+      - "CHANGELOG.md"
+      - "LICENSE"
+      - "THIRD_PARTY_NOTICES.md"
+      - ".github/workflows/site.yml"
+  pull_request:
+    paths:
+      - "site/**"
+      - "rules/tinted-rules.json"
+      - "policies/default.json"
+      - "fixtures/manifest.json"
+      - "app/package.json"
+      - "app/scripts/buildJre.sh"
+      - "app/src/main/clipboardSensor.ts"
+      - "app/src/main/settings.ts"
+      - "app/src/renderer/view.ts"
+      - "app/src/renderer/i18n/en.json"
+      - "core/pom.xml"
+      - "docs/architecture.md"
+      - "docs/benchmarks.md"
+      - "docs/install.md"
+      - "docs/threat-model.md"
+      - "README.md"
+      - "CHANGELOG.md"
+      - "LICENSE"
+      - "THIRD_PARTY_NOTICES.md"
+      - ".github/workflows/site.yml"
+  # By hand from the Actions tab, to publish again without a new commit.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time for each branch, in the order of the pushes, so that an older commit is never
+# published after a newer one.
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # The page's numbers and wording against their sources, and nothing loaded from another host.
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24.13.0"
+      - run: node --test site/site.test.mjs
+
+  # Publishes site/public with GitHub Pages. Only from main of this repository, not from a pull
+  # request or a fork, and only after the checks pass.
+  # Pages has to be switched on once by hand: Settings, Pages, Source: GitHub Actions.
+  deploy:
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'SteevAtwood/Tinted'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site/public
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

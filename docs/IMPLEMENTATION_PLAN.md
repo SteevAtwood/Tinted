@@ -142,9 +142,13 @@ tinted/
 │   ├── src/main/                 # main process (TS)
 │   ├── src/preload/
 │   └── src/renderer/             # pill UI
+├── site/                         # website, published with GitHub Pages (Phase 8)
+│   ├── public/                   # the page: index.html, styles.css, icons, fonts/
+│   └── site.test.mjs             # the page's numbers and wording against their sources
 └── .github/workflows/
     ├── core.yml
-    └── app.yml
+    ├── app.yml
+    └── site.yml
 ```
 
 All test secrets in fixtures must be **fake but format-valid**, built around the visible marker
@@ -270,11 +274,14 @@ Semantics:
   concurrent scans than the bounded pool holds → `503` as well. The client's own request timeout has
   to be longer than this deadline. Measured on an 8-core Intel i9 with a cold JVM: 1 MiB of source
   takes 350 ms. 1 MiB of nothing but keys (41,000 of them) sits on the deadline and can still get
-  `503` until the JVM warms up. Measured again warm under JMH (`docs/benchmarks.md`): the cost
+  `503` until the JVM warms up. Measured again warm under JMH on the same machine: the cost
   follows which keywords occur, not how many secrets, and that 350 ms text hit none. 1 MiB of code
-  with one `AWS_ACCESS_KEY_ID=` line, which switches on three rules, takes about 1.24 s, on the
-  deadline, and ordinary words such as `password` or `token` land in the same range. **Open:** raise the slope to 2 ms
-  per 1024 chars, or accept `503` on texts near the limit.
+  with one `AWS_ACCESS_KEY_ID=` line, which switches on three rules, took about 1.24 s there, on
+  the deadline, and ordinary words such as `password` or `token` landed in the same range. On the
+  Apple silicon Mac of `docs/benchmarks.md` the same text takes about 0.4 s at p99, and 1 MiB with
+  a key on every tenth line about 0.6 s, so there the deadline holds with room to spare. Older
+  Apple silicon has not been measured. **Open:** raise the slope to 2 ms per 1024 chars, or
+  accept `503` on texts near the limit.
 - Requests run on platform threads. Java 21 pins a virtual thread blocked inside `synchronized`, and
   the JDK server reads requests that way, so as many half-sent requests as there are cores would stop
   the server before any token check (measured: 18 connections on 16 logical cores). A silent or
@@ -521,6 +528,36 @@ AC
 - Fresh macOS user account: install dmg, launch, pill turns blue, clipboard flow works,
   no system Java required.
 
+### Phase 8 — Website
+Tasks
+- One static page in `site/public/`: what Tinted does, how it works, what it catches and what
+  gets past, the limits of §11, and the download. Plain HTML and CSS: no script, no build step,
+  no dependency.
+- Three colors: ink, paper, and a neutral grey. Red is kept for the "Not protected" state.
+- The typefaces are files in `site/public/fonts/`, each beside its license. The page loads
+  nothing from another host, and its content security policy says so.
+- `site/site.test.mjs` compares the numbers on the page with their sources in this repository
+  (rule file, default policy, fixture manifest, app version, clipboard sensor, benchmarks) and
+  the wording of its drawings with the app's strings, and holds the page to its own promises: no
+  script, nothing loaded from another host, links that resolve.
+- `.github/workflows/site.yml` runs that check on pull requests and, on `main`, publishes
+  `site/public/` with GitHub Pages. A domain of its own can be attached later.
+
+As built: the pill, the toast and the panel rows on the page are drawn in CSS in the page's three
+colors. They are not pictures of the app, whose pill is still blue, and the page says so once,
+beside the three states; the app takes the same look later (§12). Their wording is the app's, held by the test. The
+speed on the page is the loopback p95 of `docs/benchmarks.md`, rounded up to a whole millisecond
+and given without the machine, which the document names. Two numbers have no source a test can
+read: the count of tests is held to the README's sentence, and the size of the dmg is checked by
+hand at a release.
+
+AC
+- `node --test site/site.test.mjs` passes, locally and in CI.
+- From 360 px to 2560 px wide the page has no horizontal scroll and no control that wraps.
+- Served over HTTP, the page requests nothing from another host and its content security policy
+  reports no violation.
+- A push to `main` publishes the page at the repository's GitHub Pages address.
+
 ---
 
 ## 10. Testing strategy (summary)
@@ -533,6 +570,7 @@ AC
 | Daemon | auth, limits, mode, SSE, lifecycle | JUnit + JDK HttpClient |
 | App | state machine, clipboard sensor logic (fake clipboard), core client | Vitest |
 | E2E smoke | app launches, core spawns, pill shows ON | Playwright for Electron |
+| Website | numbers and wording on the page against their sources; no script, nothing from another host | node:test |
 | Perf | JMH + loopback latency | JMH, small Java harness |
 
 ---
@@ -567,6 +605,7 @@ the pill shows the error state while it happens.
   `tool_result` blocks — what the agent reads by itself.
 - Browser extension for claude.ai / chatgpt.com.
 - A settings window in place of `settings.json`, where the user picks both shortcuts.
+- The app in the website's look: ink, paper, and a neutral grey in place of the blue.
 - Windows / Linux pill polish.
 - **Client identity data (CID)** — detect client data alongside credentials. Scope and countries
   are open. Likely shape: IBAN and card numbers with checksum validation, email and phone as
