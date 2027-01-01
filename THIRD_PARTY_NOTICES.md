@@ -76,3 +76,21 @@ LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
+
+## Served with the website
+
+`site/public/fonts/` holds two typefaces, so that the page loads no font from another host. Both are the Latin subsets Google Fonts serves, unmodified, and both are under the SIL Open Font License 1.1. The license text of each sits beside the file.
+
+### Instrument Sans
+
+- File: `instrument-sans-latin.woff2`, a variable font (weight 400 to 700, width 75 to 100)
+- Source: https://github.com/Instrument/instrument-sans
+- Copyright 2022 The Instrument Sans Project Authors
+- License: `site/public/fonts/OFL-instrument-sans.txt`
+
+### Geist Mono
+
+- File: `geist-mono-latin.woff2`, a variable font (weight 100 to 900, of which the page uses 400 to 600)
+- Source: https://github.com/vercel/geist-font
+- Copyright 2024 The Geist Project Authors
+- License: `site/public/fonts/OFL-geist-mono.txt`
