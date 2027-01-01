@@ -109,7 +109,8 @@ tinted/
 │   ├── architecture.md
 │   ├── threat-model.md
 │   ├── policy-reference.md       # policy format and how findings become a decision
-│   └── benchmarks.md
+│   ├── benchmarks.md
+│   └── agent-hooks.md            # what Claude Code's hooks do, as measured (Phase 9)
 ├── core/
 │   ├── pom.xml                   # parent
 │   ├── core-engine/              # pure library, no I/O except reading policy/rules
@@ -142,6 +143,10 @@ tinted/
 │   ├── src/main/                 # main process (TS)
 │   ├── src/preload/
 │   └── src/renderer/             # pill UI
+├── integrations/
+│   └── claude-code/
+│       ├── lab/                  # live sessions that show what the hooks do (Phase 9)
+│       └── plugin/               # the Claude Code plugin (Phase 11)
 ├── site/                         # website, published with GitHub Pages (Phase 8)
 │   ├── public/                   # the page: index.html, styles.css, icons, fonts/
 │   └── site.test.mjs             # the page's numbers and wording against their sources
@@ -618,8 +623,9 @@ the pill shows the error state while it happens.
 
 ## 13. v2: the agent guard (Claude Code hooks)
 
-> Planned on 2027-01-01. Nothing in this section is built. Its phases run in order, each on the
-> maintainer's word, with the same stop for review as in v1.
+> Planned on 2027-01-01. Phase 9 is done, and this section was revised after it. Nothing else here
+> is built. The phases run in order, each on the maintainer's word, with the same stop for review as
+> in v1.
 
 ### 13.1 What it adds, and why hooks
 
@@ -630,6 +636,8 @@ path for Claude Code.
 - Claude Code asks the Tinted daemon before a prompt is sent and around every tool call.
 - The daemon answers with one of four verdicts: pass, replace the secrets with placeholders in
   what the model gets, refuse this one action, or stop the agent.
+- Before the model is given the results of its tool calls, the daemon looks a second time, at the
+  text as the model is about to get it, and stops the agent if a secret is still there.
 - The pill shows what happened, with the same feed, toast, and Allow this as for the clipboard.
 
 The sensor is Claude Code's hooks, and not the local proxy this plan named before:
@@ -645,24 +653,50 @@ runs with the user's rights.
 
 ### 13.2 What the design rests on
 
-From the Claude Code hooks reference as read on 2027-01-01, for version 2.1.280. The field names
-are also present in the installed program. How they behave is not taken on trust: Phase 9 checks
-every row on a live session before anything is built on it.
+Phase 9 checked every row on live sessions of Claude Code 2.1.358 and 2.1.280. The last column is
+its verdict, and `docs/agent-hooks.md` has what stands behind each one. "In the docs" is the hooks
+reference as read on 2027-01-01.
 
-| The design needs | Hook and field | In the docs |
-|---|---|---|
-| To refuse an action before it runs | `PreToolUse`: `hookSpecificOutput.permissionDecision: "deny"`, `permissionDecisionReason` | yes |
-| To replace what the model gets from a built-in tool | `PostToolUse`: `hookSpecificOutput.updatedToolOutput`, in the shape of the tool's own output | yes |
-| The same for an MCP tool | the same field; `updatedMCPToolOutput` is the older one, for MCP tools only | yes |
-| To stop the agent | `continue: false` with `stopReason`, beside the refusal | yes |
-| To block a prompt without echoing it | `UserPromptSubmit`: `decision: "block"`, `suppressOriginalPrompt` | yes |
-| A hook that fails closed | the handler option `onFailure: "block"` | yes |
-| To reach users | a plugin with `hooks/hooks.json`; `CLAUDE_PLUGIN_ROOT` | yes |
-| Hooks inside subagents and in the IDE extension | the same hooks apply | yes |
-| Hooks in `bypassPermissions` and in auto mode | | **not said** |
-| What the agent does after a refusal | | **not said** |
-| What the transcript keeps after an output was replaced, and what a resumed session sends | | **not said** |
-| A file attached to a prompt with `@` | | **not said** |
+| The design needs | Hook and field | In the docs | Phase 9 |
+|---|---|---|---|
+| To refuse an action before it runs | `PreToolUse`: `hookSpecificOutput.permissionDecision: "deny"`, `permissionDecisionReason` | yes | confirmed |
+| To replace what the model gets from a built-in tool | `PostToolUse`: `hookSpecificOutput.updatedToolOutput`, in the shape of the tool's own output | yes | confirmed, with limits |
+| The same for an MCP tool | the same field; `updatedMCPToolOutput` is the older one, for MCP tools only | yes | confirmed |
+| To stop the agent | `continue: false` with `stopReason` | yes | confirmed, with a limit: a stop takes nothing out of the session |
+| To block a prompt without echoing it | `UserPromptSubmit`: `decision: "block"`, `suppressOriginalPrompt` | yes | confirmed, with a limit: the transcript file keeps the prompt |
+| A hook that fails closed | the handler option `onFailure: "block"` | yes, from 2.1.295 | confirmed from 2.1.295, but not on `PostToolUse` |
+| To reach users | a plugin with `hooks/hooks.json`; `CLAUDE_PLUGIN_ROOT` | yes | confirmed with `--plugin-dir`; a marketplace install is checked in Phase 11 |
+| Hooks inside subagents and in the IDE extension | the same hooks apply | yes | confirmed for subagents; the extension is checked in Phase 11 |
+| Hooks in `bypassPermissions` and in auto mode | | in the hooks guide, for a refusal | confirmed, in all six modes |
+| What the agent does after a refusal | | **not said** | it took no other route in 31 of 32 runs. In one, on 2.1.280, it read the refused file with `head` through `Bash`. When the reason said not to go another way, it never did |
+| What the transcript keeps after an output was replaced, and what a resumed session sends | | **not said** | the replaced text only; run for `Read` |
+| A file attached to a prompt with `@` | | by default it is inserted with no tool call; a switch turns that off, from 2.1.299 | by default no hook is given its text. With the switch the agent opens the file with `Read`, which is replaced. Blocking the prompt keeps the file out |
+
+Phase 9 also turned up seven things the table did not ask about, six in the lab and one in the
+hooks guide. The design rests on them too.
+
+- **`PostToolBatch` is the last look.** It fires once when the tool calls the model asked for at
+  once have resolved, and lists each of them with its output as the model is about to get it: a
+  string, or an array of content blocks. `continue: false` from it ends the turn before the model
+  call. Inside a subagent it ends that subagent only.
+- **A replacement can be lost.** Claude Code drops one that is not in the shape of the tool's own
+  output and sends the original. A command that fails fires `PostToolUseFailure`, which cannot
+  replace. Another hook that rewrites the same output and answers later wins. A hook that breaks or
+  runs out of time after a tool loses its replacement too.
+- **`onFailure: "block"` holds nothing back on `PostToolUse`.** A failure with the option does what
+  exit code 2 does on the same event: it refuses a call, blocks a prompt, and ends a turn from
+  `PostToolBatch`. Claude Code older than 2.1.295 ignores the option.
+- **A stop and a block keep text from the model, not off the disk.** A turn ended at the last gate
+  leaves the output in the transcript, and a resumed session has it. A blocked prompt is not given
+  to a resumed session, but the transcript file keeps its text.
+- **The prompt hook is also given turns that nobody typed.** Where a subagent runs in the
+  background, its report comes back to the session as a prompt, and a block there keeps it from the
+  parent model.
+- **The guide names an exception to a refusal.** On a machine with no managed settings and no
+  managed MCP file, in a session that is not logged in on a Team or Enterprise plan, a mod can
+  approve a call that a `PreToolUse` hook refused. The lab ran no mod.
+- **A hook started with `args` runs without a shell,** which took 5 to 6 ms off every call in the
+  lab, at the median.
 
 ### 13.3 Design
 
@@ -674,14 +708,23 @@ Claude Code ── hook input (JSON on stdin) ──▶ tinted-hook ── POST 
                                                                   app: pill, feed, toast
 ```
 
-**The plugin**, `integrations/claude-code/`. Its `hooks/hooks.json` registers one command for
-`UserPromptSubmit`, `PreToolUse`, and `PostToolUse`, for every tool. The command is `tinted-hook`, a
-POSIX shell script of a few lines: it pipes the hook's input to the daemon with `curl` and prints
-the answer. It holds no logic and parses no JSON. The daemon writes a curl config file beside
-`daemon.json`, mode `0600`, with its address and token, and the script passes that file to `curl`.
-macOS ships `sh` and `curl`, so the plugin installs nothing. Claude Code can also post a hook
-straight to a URL (`type: "http"`); that is not used, because the daemon's port and token change at
-every start, and an http hook takes them from the settings file or from the environment.
+**The plugin**, `integrations/claude-code/plugin/`. The lab stays beside it, so an install copies
+no part of the lab. Its `hooks/hooks.json` registers one command for four events:
+`UserPromptSubmit`, `PreToolUse`, and `PostToolUse` for every tool, and `PostToolBatch`. The
+command is `tinted-hook`, a POSIX shell script of a few lines: it pipes the hook's input to the
+daemon with `curl` and prints the answer. It holds no logic and parses no JSON. The daemon writes a
+curl config file beside `daemon.json`, mode `0600`, with its address and token, and the script
+passes that file to `curl`. macOS ships `sh` and `curl`, so the plugin installs nothing.
+
+- The hook is started without a shell: `command` is the script and `args` holds the event's name,
+  so the script knows which event it answers for without reading the input.
+- Claude Code can also post a hook straight to a URL (`type: "http"`). That is not used, because
+  the daemon's port and token change at every start, and an http hook takes them from the settings
+  file or from the environment.
+- Tested on Claude Code 2.1.280 and 2.1.358. Failing closed needs 2.1.295, and the switch for
+  attached files needs 2.1.299. An older version runs the hooks as if the option were not set: they
+  still refuse, replace, and stop, and a hook that breaks lets the action through. Which versions
+  the plugin supports is open (§13.7).
 
 **The daemon** gets `POST /v1/agent/hook`, with the auth, limits, and deadline of `/v1/check`. The
 body is the hook input as Claude Code sends it, and the answer is the hook output as Claude Code
@@ -689,20 +732,51 @@ expects it. One adapter, `ClaudeCodeHooks`, is the only code that knows that JSO
 input into the texts to scan, and the engine's decision into the answer. Another agent later is
 another adapter. `Source.PROXY`, which nothing uses, becomes `Source.AGENT`.
 
+The adapter changes strings inside the tool's output and nothing else about it, because Claude Code
+drops a replacement in another shape and sends the original. When it finds nothing it hands back no
+output at all: an output handed back unchanged can overwrite what another hook replaced.
+
 **What is looked at, and what a finding does.** The policy's action for a finding decides, as it
 does for the clipboard: `REDACT` replaces, `WARN` passes and is shown, and text that could not be
 scanned is withheld.
 
 | When | What is looked at | On a finding |
 |---|---|---|
-| A prompt is submitted | the prompt | the prompt is blocked; the message names the kinds, not the values |
+| A prompt is submitted | the prompt, and the files it mentions with `@` | the prompt is blocked; the message names the kinds and the file, not the values |
 | A tool has run: `Read`, `Bash`, `Grep`, an MCP tool, any other | every string in the tool's output | each secret is replaced with its placeholder; the rest of the output and its shape stay |
+| The tool calls the model asked for at once have resolved | every output, as the model is about to get it | the turn ends before the model call |
 | `Write`, `Edit`, or `Bash` is about to run | the new text or the command, for Tinted placeholders | the call is refused: a placeholder written to a file would replace the real value with its label |
 | `Bash` is about to run (Phase 13) | the command, against the command rules | the call is refused, or the agent is stopped |
 
+- **A file attached with `@` is given to no hook by default.** The prompt hook gets the mention,
+  not the text. There are two ways to cover it, and which one ships is open (§13.7). The daemon can
+  read the mentioned files itself, under the limits of any other input. It cannot replace them,
+  only block the prompt and say which file to let the agent open instead: a `Read` does go through
+  the replacing hook. Or the user sets `CLAUDE_CODE_DISABLE_FILE_MENTIONS=1`, in the shell or in
+  user or managed settings, on Claude Code 2.1.299 or later. The file is then not attached, the
+  agent opens it with `Read`, and the replacing hook covers it like any other file. The lab saw a
+  blocked prompt keep the file from the model, and saw the switch turn the attachment into a
+  `Read`.
+- **The prompt hook also gets what nobody typed:** a task notification, such as the report of a
+  subagent that ran in the background. It is scanned like a prompt, and a block there ends the turn
+  with the hook's message. The replacing hook runs inside the subagent first, so a report normally
+  arrives with placeholders in it. The block is the second line.
+- **The last gate.** The third row is what is left when a replacement did not happen: the command
+  failed, the replacement was lost, or the hook after the tool broke. The turn ends before the
+  model call, so the text is not sent. It is still in the session, and going on in that session
+  sends it. The pill says so, with the two ways out: rewind the session to before the call, or
+  start a new one. Rewinding is not checked yet; Phase 12 checks it by hand before the pill says
+  it. Inside a subagent the gate ends that subagent only. The parent goes on without the text, and
+  in the lab it then tried to read the subagent's output file, which is a `Read` like any other.
+- **What a refusal says.** The reason names what was refused and why, never the value, and ends
+  with "Do not do it another way. Tell the user instead." In the lab no run with those words took
+  another route. Without them, in one of the ten runs where a `Read` was refused, the agent read
+  the file through `Bash`. That is one more reason the replacing hook covers the output of every
+  tool and not of `Read` alone.
 - **Replacing is the default, stopping is a setting.** With the secret replaced the agent can go on
-  working, so nothing has to stop. `agentGuard.onSecret: "stop"` refuses and ends the turn instead,
-  for a user who wants to look first. Command rules (Phase 13) choose per rule.
+  working, so nothing has to stop. `agentGuard.onSecret: "stop"` replaces and ends the turn as
+  well, for a user who wants to look first. It still replaces, because a stop alone leaves the
+  original in the transcript. Command rules (Phase 13) choose per rule.
 - **Pause.** Mode `OFF` pauses the agent guard too: the endpoint answers pass without scanning, as
   `/v1/check` does. One switch, one state on the pill.
 - **When Tinted is not running,** the script answers by itself, since there is no daemon to ask. By
@@ -710,23 +784,31 @@ scanned is withheld.
   With the plugin option `whenDown: block` it refuses instead. A guard that stops all work when its
   app is closed gets uninstalled, and a guard that fails silently protects nothing; hence the
   warning.
+- **When the hook itself breaks,** Claude Code passes it over: a script that is missing, exits with
+  an error, or runs out of time lets the action through, with no more than a `hook failed` notice
+  in the terminal. So the three hooks that can hold something back, `UserPromptSubmit`,
+  `PreToolUse`, and `PostToolBatch`, carry `onFailure: "block"`. Claude Code's message about such a
+  block quotes the hook's command line, so nothing secret goes on it: the token stays in the curl
+  config file. The script gives the daemon less time than Claude Code gives the script, so a slow
+  daemon is answered by the script and not by a timeout.
 - **What is recorded.** As before, never the text. An agent event adds the agent's name, the hook
   event, the tool's name, a short hash of the session id, and for a file its path relative to the
   project. A path is scanned like any other text, and a path with a finding is not recorded. This
   widens the list of metadata in the hard rule of `CLAUDE.md` by those five fields; the rule
   changes in the same pull request as Phase 10.
 - **Cost.** One hook call is a process start, a loopback request, and a scan. The target is p95
-  under 50 ms for a 10 KB output on the machine of `docs/benchmarks.md`, measured in Phase 11.
+  under 50 ms for a 10 KB output on the machine of `docs/benchmarks.md`, measured in Phase 11. A
+  tool call costs two of them, before it and after it, and each batch of calls one more.
 
 ### 13.4 Phases
 
 #### Phase 9 — What the hooks really do
 Tasks
-- A lab in `integrations/claude-code/lab/`: a project folder with fake secrets, hooks that only
-  record what they receive and answer from a table, and a script that drives headless Claude Code
-  (`claude -p`) through a fixed list of prompts, in a scratch directory, with only the tools under
-  test allowed. It needs a logged-in Claude Code, so it runs by hand and not in CI; a run costs a
-  few short model turns.
+- A lab in `integrations/claude-code/lab/`: a scratch project whose "secret" is a marker string,
+  a hook that records what it receives and answers as each case asks, and a script that drives
+  headless Claude Code (`claude -p`) through a fixed list of cases, with only the tools under test
+  allowed. It needs a logged-in Claude Code, so it runs by hand and not in CI; a case costs a few
+  short model turns.
 - For `UserPromptSubmit`, `PreToolUse`, and `PostToolUse`, in each permission mode (default,
   `acceptEdits`, `bypassPermissions`, auto): does the hook fire, and does a refusal hold.
 - Does `updatedToolOutput` change what the model gets from `Read`, `Bash`, `Grep`, and an MCP tool;
@@ -751,15 +833,31 @@ Tasks
 - Scan every string of a tool's output and put the placeholders in place, keeping the output's
   shape. Block a prompt with a finding. Refuse `Write`, `Edit`, and `Bash` input that holds a
   placeholder.
+- For a prompt, read the files it mentions with `@` and scan them with it. A mention that names no
+  readable file is passed over.
+- For `PostToolBatch`, scan every output as the model is about to get it, and end the turn on a
+  finding.
 - The audit event and the SSE event carry the agent fields of §13.3; `/v1/status` counts agent
   checks apart from clipboard checks.
 - The curl config file beside `daemon.json`: written at start with mode `0600`, deleted at a clean
   stop.
+- The fixtures are the recorded inputs of Phase 9 with a `TINTEDFAKE` key put where the lab's
+  marker is: the recordings hold a marker and no key. `tool_response` in a batch is read as a
+  string or as an array of content blocks.
+- If the daemon reads mentioned files (§13.7), the lab first gains cases for the other shapes of a
+  mention: in the middle of a prompt, two files, a folder, a path with spaces, a line range.
+- `Source.PROXY` is renamed in the code, in §2 and §5 of this plan, and in the project skills that
+  still describe a proxy (`local-daemon-security`, `file-organization`, `code-review`,
+  `secret-detection`).
 
 AC
 - Golden tests: each recorded input of Phase 9 gives the expected hook output, for every event and
   tool.
 - A tool output with a fixture key comes back equal to the input except for the replaced strings.
+  An output with no finding comes back as no output at all.
+- A prompt that mentions a file with a fixture key is blocked, and the answer names the file.
+- A batch whose output still holds a fixture key ends the turn. The recorded batch of a failed
+  command is one of the inputs.
 - The leak test of Phase 3 runs over the agent suite too: no fixture secret in logs, audit, SSE,
   exceptions, or `toString`.
 - Mode `OFF` → pass without scanning, by the counters. Wrong token → `401`. Output over the limit →
@@ -768,16 +866,27 @@ AC
 
 #### Phase 11 — The Claude Code plugin
 Tasks
-- `integrations/claude-code/`: the plugin manifest, `hooks/hooks.json`, and `bin/tinted-hook`.
-- The answer when the daemon is not running or is slow, in both settings of `whenDown`.
+- `integrations/claude-code/plugin/`: the plugin manifest, `hooks/hooks.json`, and
+  `bin/tinted-hook`. Four events, each started without a shell, and `onFailure: "block"` on the
+  three of §13.3.
+- What the plugin does on a Claude Code older than the versions of §13.3, as decided in §13.7.
+- The answer when the daemon is not running or is slow, in both settings of `whenDown`, for each
+  event.
 - `docs/install.md`: installing the plugin from this repository, and removing it.
 - CI: ShellCheck on the script, and a contract test that runs the script against a real daemon
   with the recorded inputs. Claude Code itself is not in CI; it has no login there.
 
 AC
 - The lab of Phase 9, now with the plugin and a running Tinted: a fake key in a file reaches the
-  model as its placeholder, and a prompt with a fake key is blocked. Recorded in
-  `docs/manual-checks.md`.
+  model as its placeholder, a prompt with a fake key is blocked, so is a prompt that attaches a file
+  with one, and a failing command that prints one ends the turn before the model gets it. Recorded
+  in `docs/manual-checks.md`.
+- The same lab with the script removed, on Claude Code 2.1.295 or later: a tool call is refused, a
+  prompt is blocked, and a batch ends the turn. None is passed over. The reference treats a
+  plugin's prompt hook whose script is missing as a special case, so that one is looked at first.
+- By hand, in the terminal and in the VS Code extension, with the plugin installed from a
+  marketplace: a refusal, a replacement, and a blocked prompt, and what the user sees for each.
+  Recorded in `docs/manual-checks.md` with the Claude Code version.
 - Daemon stopped: the documented answer, in both settings.
 - The hook round trip for a 10 KB output has p95 under 50 ms on the benchmark machine; the number
   is in `docs/benchmarks.md`.
@@ -787,13 +896,17 @@ AC
 Tasks
 - Feed rows and toasts for agent events: the agent, the tool, the file, and the kinds found.
   Allow this works on them as on clipboard rows.
+- A turn ended at the last gate has a row of its own, which says that the text is still in the
+  session and how to get it out.
 - A line in the tray menu: whether Claude Code has been heard from, and when.
 - `settings.json` gains `agentGuard` (`onSecret`); `DESIGN.md` gains the new rows and strings.
 
 AC
 - Playwright: a recorded hook input posted to the real daemon puts the row and the toast on the
   pill, with no text of the input in the renderer.
-- The live check with Claude Code is in `docs/manual-checks.md`.
+- The live check with Claude Code is in `docs/manual-checks.md`. It includes the way out the pill
+  names after the last gate: rewinding the session, and whether the next prompt then sends the
+  text.
 
 #### Phase 13 — Command rules
 Tasks
@@ -842,8 +955,19 @@ AC
 - Agents other than Claude Code. Each needs its own adapter (§12).
 - A secret the model already has: typed before the plugin was installed, or kept in the
   conversation from an earlier turn.
-- Text that reaches the model without a hook seeing it. Which paths those are is one of the
-  questions of Phase 9 (`@` attachments, memory files).
+- Text that reaches the model without a hook being given it. A memory file (`CLAUDE.md`) is one:
+  on 2.1.280 the lab saw it reach the model as it is. The reference says the prompt hook is given
+  pasted text in the prompt, and from 2.1.348 a list of the images and documents sent with it, by
+  type and path, and that a skill or a command arrives as the line typed, not as what it pulls in.
+  Phase 9 ran none of these three. A file attached with `@` is covered as §13.3 says.
+- Text the last gate stopped. It is kept from the model for that turn, and it stays in the session.
+- Text on disk. A blocked prompt stays in the transcript file, and the reference adds the prompt
+  history: "A blocking hook isn't a way to keep a secret off disk." The original of a replaced
+  output is not in the transcript, but the reference says telemetry can hold it: "OpenTelemetry
+  tool spans and analytics events also captures the original output before the hook runs."
+- A call that a mod approves over the hook's refusal. The guide allows it on a machine with no
+  managed settings, in a session that is not logged in on a Team or Enterprise plan.
+- A Claude Code older than 2.1.295, where a hook that breaks lets the action through.
 - Images and screenshots.
 - An agent that works against the guard. It refuses the obvious routes (Phase 13) and lists the
   rest.
@@ -855,3 +979,16 @@ AC
    the line in `CLAUDE.md`; or the tool's name only.
 3. One pause switch for the clipboard and the agent (proposed), or one each.
 4. Command rules as Phase 13 (proposed), after the pieces they stand on, or earlier.
+5. When the hook itself breaks: refuse (proposed, `onFailure: "block"`), or let through as Claude
+   Code does by default. Refusing means a broken install stops the agent until it is repaired or
+   removed.
+6. After the last gate ends a turn: tell the user that the text is in the session (proposed), or
+   also refuse every further prompt in that session until its transcript is clean.
+7. Files mentioned with `@`: the daemon reads them and blocks the prompt on a finding (proposed: it
+   works on every version and needs nothing from the user), or the install guide asks for
+   `CLAUDE_CODE_DISABLE_FILE_MENTIONS=1` and the agent opens the file through the replacing hook, or
+   both, with the script telling the daemon whether the switch is on.
+8. A Claude Code older than 2.1.295, where a hook that breaks lets the action through: the plugin
+   works there and the install guide names the limit (proposed), or the plugin asks for 2.1.299 and
+   the pill says so when it hears from an older one. The hook input does not carry the version, so
+   the second needs a way to learn it.
